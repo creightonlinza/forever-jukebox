@@ -35,7 +35,6 @@ Required:
 Optional:
 
 - `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`
-- `YOUTUBE_API_KEY`
 - `ADMIN_KEY`
 - `NTFY_TOPIC_KEY`
 - `WORKER_COUNT`
@@ -56,7 +55,6 @@ export ENGINE_REPO=../engine
 # Optional:
 # export SPOTIFY_CLIENT_ID=...
 # export SPOTIFY_CLIENT_SECRET=...
-# export YOUTUBE_API_KEY=
 # export ADMIN_KEY=
 # export NTFY_TOPIC_KEY=
 export WORKER_COUNT=1

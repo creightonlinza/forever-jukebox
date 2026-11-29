@@ -321,8 +321,7 @@ def _sanitize_log_text(value: str | None, max_len: int = 200) -> str | None:
     cleaned = " ".join(cleaned.split()).strip()
     if not cleaned:
         return None
-    # httpx error text carries the request URL, and the YouTube API puts its key in the query.
-    return re.sub(r"([?&]key=)[^&\s'\"]+", r"\1REDACTED", cleaned)[:max_len]
+    return cleaned[:max_len]
 
 
 def log_event(event: str, **fields: object) -> None:

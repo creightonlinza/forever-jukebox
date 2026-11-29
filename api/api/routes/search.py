@@ -4,14 +4,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
-import httpx
 
-from ..http_client import get_client
 from ..models import SearchResponse, SpotifyItem, SpotifySearchResponse
 from ..route_responses import error_responses
 from ..settings import load_settings
 from ..spotify import search_spotify_tracks
-from ..youtube import search_youtube_api, search_youtube_ytdlp
+from ..youtube import search_youtube_ytdlp
 from .jobs_runtime import log_event
 
 router = APIRouter()
@@ -48,17 +46,7 @@ def search_youtube(
     except RuntimeError as exc:
         raise _search_failure(500, ERROR_YOUTUBE_SEARCH, exc) from exc
     except Exception as exc:
-        api_key = settings.youtube_api_key
-        if not api_key:
-            raise _search_failure(502, ERROR_YOUTUBE_SEARCH, exc) from exc
-        try:
-            items = search_youtube_api(
-                get_client(), api_key, query, settings.youtube_search_limit, target_duration
-            )
-        except httpx.HTTPError as api_exc:
-            raise _search_failure(502, ERROR_YOUTUBE_SEARCH, api_exc) from api_exc
-        payload = SearchResponse(items=items)
-        return JSONResponse(payload.model_dump(), status_code=200)
+        raise _search_failure(502, ERROR_YOUTUBE_SEARCH, exc) from exc
 
 
 @router.get("/api/search/spotify", responses=error_responses(400, 502))

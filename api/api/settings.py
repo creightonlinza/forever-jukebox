@@ -10,7 +10,6 @@ from dataclasses import dataclass
 class ApiSettings:
     spotify_client_id: str | None
     spotify_client_secret: str | None
-    youtube_api_key: str | None
     search_limit: int
     youtube_search_limit: int
     http_timeout_s: float
@@ -20,7 +19,6 @@ def load_settings() -> ApiSettings:
     return ApiSettings(
         spotify_client_id=os.environ.get("SPOTIFY_CLIENT_ID"),
         spotify_client_secret=os.environ.get("SPOTIFY_CLIENT_SECRET"),
-        youtube_api_key=os.environ.get("YOUTUBE_API_KEY"),
         search_limit=_env_int("SEARCH_LIMIT", 10),
         youtube_search_limit=_env_int("YOUTUBE_SEARCH_LIMIT", 10),
         http_timeout_s=_env_float("HTTP_TIMEOUT_S", 10.0),
