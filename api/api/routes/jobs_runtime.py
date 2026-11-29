@@ -28,6 +28,7 @@ from ..db import (
     update_notify_state,
 )
 from ..env import env_positive_float
+from ..http_client import get_client
 from ..paths import DB_PATH, STORAGE_ROOT
 from ..storage import discard_job_files, get_store
 from ..utils import get_logger
@@ -511,6 +512,55 @@ def _send_ntfy(topic_key: str, message: str) -> bool:
     except Exception:
         return False
     return result.returncode == 0
+
+
+YTDLP_SOLVER_KEY = "ytdlp_solver_alert"
+YTDLP_RELEASE_KEY = "ytdlp_release_alert"
+YTDLP_RELEASE_URL = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
+
+
+def _notify_once(key: str, token: str, message: str) -> None:
+    """Send message unless token is the key's stored value; a failed send restores the value."""
+    topic_key = os.environ.get(NTFY_TOPIC_ENV)
+    if not topic_key:
+        return
+    try:
+        previous, _ = update_notify_state(DB_PATH, key, lambda _: token)
+        if previous != token and not _send_ntfy(topic_key, f"[Forever Jukebox] {message}"):
+            update_notify_state(DB_PATH, key, lambda _: previous or "")
+    except sqlite3.Error as exc:
+        log_event("notify_once_failed", key=key, error=str(exc))
+
+
+def _ytdlp_version() -> str:
+    from yt_dlp.version import __version__
+
+    return __version__
+
+
+def notify_ytdlp_solver_failure() -> None:
+    """One alert a day for each installed yt-dlp build whose JS challenge solver fails."""
+    installed = _ytdlp_version()
+    _notify_once(
+        YTDLP_SOLVER_KEY,
+        f"{installed} {datetime.now(timezone.utc).date()}",
+        f"yt-dlp {installed} fails YouTube JS challenges. Redeploy with --no-cache for the current nightly.",
+    )
+
+
+def check_ytdlp_release() -> None:
+    """One alert for each stable yt-dlp release dated after the installed build."""
+    if not os.environ.get(NTFY_TOPIC_ENV):
+        return
+    try:
+        tag = get_client().get(YTDLP_RELEASE_URL).raise_for_status().json()["tag_name"]
+        installed = _ytdlp_version()
+    except Exception as exc:
+        log_event("ytdlp_release_check_failed", error=str(exc))
+        return
+    # Versions start with a zero-padded YYYY.MM.DD, so the prefixes compare as text.
+    if tag[:10] > installed[:10]:
+        _notify_once(YTDLP_RELEASE_KEY, tag, f"yt-dlp stable {tag} is out. Installed {installed}.")
 
 
 def _fmt_clock(moment: datetime) -> str:

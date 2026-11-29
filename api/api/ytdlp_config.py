@@ -2,11 +2,31 @@
 
 from __future__ import annotations
 
+import sys
 from typing import Any, Dict
 
 
+class _AlertLogger:
+    """Prints yt-dlp warnings and errors to stderr and reports JS challenge solver failures."""
+
+    def debug(self, message: str) -> None:
+        pass
+
+    def warning(self, message: str) -> None:
+        print(f"WARNING: {message}", file=sys.stderr)
+        if "solving failed" in message:
+            # Imported here because jobs_runtime imports this module.
+            from .routes.jobs_runtime import notify_ytdlp_solver_failure
+
+            notify_ytdlp_solver_failure()
+
+    def error(self, message: str) -> None:
+        print(message, file=sys.stderr)
+
+
 def apply_ejs_config(options: Dict[str, Any]) -> Dict[str, Any]:
-    """Ensure yt-dlp has JS runtime and EJS component configuration."""
+    """Ensure yt-dlp has JS runtime, EJS component and logger configuration."""
     options.setdefault("js_runtimes", {"deno": {}})
     options.setdefault("remote_components", ["ejs:github"])
+    options.setdefault("logger", _AlertLogger())
     return options

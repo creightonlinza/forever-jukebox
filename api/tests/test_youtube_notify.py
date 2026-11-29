@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from api import db as db_module
-from api.db import create_job, init_db, set_job_status
+from api.db import create_job, get_notify_state, init_db, set_job_status
 from api.routes import jobs_runtime as jobs_runtime_module
 from api.routes.jobs_runtime import (
     ERROR_YOUTUBE_COOLDOWN,
@@ -20,6 +20,7 @@ from api.routes.jobs_runtime import (
     youtube_block_signal,
     youtube_block_status,
 )
+from api.ytdlp_config import apply_ejs_config
 
 BOT_CHECK = "ERROR: [youtube] abc: Sign in to confirm you're not a bot"
 HTTP_403 = "ERROR: unable to download video data: HTTP Error 403: Forbidden"
@@ -228,6 +229,75 @@ class YoutubeCooldownTests(unittest.TestCase):
             download_source_audio("job1", "https://soundcloud.com/a/b", "soundcloud", "owner")
         download.assert_called_once()
         self.assertEqual(youtube_block_status()["labels"], {"bot-check": 3})
+
+
+class YtdlpAlertTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.db_path = Path(temp_dir.name) / "jobs.db"
+        init_db(self.db_path)
+        self.send_mock = MagicMock(return_value=True)
+        self.client = MagicMock()
+        for target, value in (
+            ("DB_PATH", self.db_path),
+            ("_send_ntfy", self.send_mock),
+            ("_ytdlp_version", lambda: "2026.11.04.232659"),
+            ("get_client", lambda: self.client),
+        ):
+            patcher = patch.object(jobs_runtime_module, target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        env_patcher = patch.dict("os.environ", {jobs_runtime_module.NTFY_TOPIC_ENV: "test-topic"})
+        env_patcher.start()
+        self.addCleanup(env_patcher.stop)
+
+    def _release(self, tag: str) -> None:
+        self.client.get.return_value.raise_for_status.return_value.json.return_value = {"tag_name": tag}
+        jobs_runtime_module.check_ytdlp_release()
+
+    def test_solver_warning_alerts_once_a_day_for_each_installed_build(self) -> None:
+        ytdlp_logger = apply_ejs_config({})["logger"]
+        ytdlp_logger.warning("[youtube] abc: Some other warning")
+        self.send_mock.assert_not_called()
+        ytdlp_logger.warning("[youtube] abc: n challenge solving failed: Some formats may be missing")
+        ytdlp_logger.warning("[youtube] abc: Signature solving failed: Some formats may be missing")
+        self.assertEqual(self.send_mock.call_count, 1)
+        self.assertIn("2026.11.04.232659", self.send_mock.call_args.args[1])
+        with patch.object(jobs_runtime_module, "_ytdlp_version", lambda: "2026.11.24.232653"):
+            ytdlp_logger.warning("[youtube] abc: n challenge solving failed")
+        self.assertEqual(self.send_mock.call_count, 2)
+
+        class _NextDay(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return START + timedelta(days=400)
+
+        with patch.object(jobs_runtime_module, "datetime", _NextDay):
+            ytdlp_logger.warning("[youtube] abc: n challenge solving failed")
+        self.assertEqual(self.send_mock.call_count, 3)
+
+    def test_release_alerts_once_for_each_newer_stable(self) -> None:
+        self._release("2026.11.04")
+        self._release("2026.10.26")
+        self.send_mock.assert_not_called()
+        self._release("2026.11.23")
+        self._release("2026.11.23")
+        self.assertEqual(self.send_mock.call_count, 1)
+        self.assertIn("2026.11.23", self.send_mock.call_args.args[1])
+        self._release("2026.12.01")
+        self.assertEqual(self.send_mock.call_count, 2)
+
+    def test_failed_send_is_retried_and_failed_lookup_is_silent(self) -> None:
+        self.send_mock.return_value = False
+        self._release("2026.11.23")
+        self.send_mock.return_value = True
+        self._release("2026.11.23")
+        self.assertEqual(self.send_mock.call_count, 2)
+        self.assertEqual(get_notify_state(self.db_path, jobs_runtime_module.YTDLP_RELEASE_KEY), "2026.11.23")
+        self.client.get.side_effect = OSError("network down")
+        jobs_runtime_module.check_ytdlp_release()
+        self.assertEqual(self.send_mock.call_count, 2)
 
 
 if __name__ == "__main__":

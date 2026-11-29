@@ -921,6 +921,7 @@ class WorkerBackupThreadTests(unittest.TestCase):
             patch.object(
                 worker_module, "start_backup_thread", side_effect=lambda: order.append("backup")
             ),
+            patch.object(worker_module, "start_ytdlp_release_thread"),
             patch.object(worker_module, "run_worker_loop", side_effect=lambda: order.append("loop")),
         ):
             worker_module.main()
