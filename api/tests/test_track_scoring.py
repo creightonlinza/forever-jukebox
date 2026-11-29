@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import time
 import unittest
 from unittest.mock import MagicMock, patch
@@ -12,6 +13,9 @@ from api.track_scoring import (
     token_ratio,
     version_tag,
 )
+from fastapi import HTTPException
+
+from api.routes import search as search_module
 from api.youtube import search_youtube_api, search_youtube_ytdlp
 
 
@@ -265,6 +269,30 @@ class SearchYoutubeYtdlpTests(unittest.TestCase):
                 {"id": "live", "title": "Poland - Live at Rolling Loud", "duration": 84},
             ],
         )
+
+
+class SearchFailureTextTests(unittest.TestCase):
+    def test_upstream_text_stays_out_of_the_response(self) -> None:
+        cases = (
+            (search_module.search_spotify, "search_spotify_tracks", Exception, 502, search_module.ERROR_SPOTIFY_SEARCH),
+            (search_module.search_youtube, "search_youtube_ytdlp", RuntimeError, 500, search_module.ERROR_YOUTUBE_SEARCH),
+            (search_module.search_youtube, "search_youtube_ytdlp", Exception, 502, search_module.ERROR_YOUTUBE_SEARCH),
+        )
+        for route, target, error, status_code, detail in cases:
+            with (
+                patch.object(search_module, target, side_effect=error("Turnstile Unavailable")),
+                patch.object(search_module, "settings", dataclasses.replace(search_module.settings, youtube_api_key=None)),
+                self.assertRaises(HTTPException) as raised,
+            ):
+                route("daft punk")
+            self.assertEqual((raised.exception.status_code, raised.exception.detail), (status_code, detail))
+
+    def test_logged_error_text_redacts_the_api_key(self) -> None:
+        error = "Client error '403 Forbidden' for url 'https://x.test/search?part=id&key=SECRET&q=a'"
+        with self.assertLogs(level="INFO") as logs:
+            search_module._search_failure(502, search_module.ERROR_YOUTUBE_SEARCH, Exception(error))
+        self.assertIn("key=REDACTED&q=a", logs.output[0])
+        self.assertNotIn("SECRET", logs.output[0])
 
 
 if __name__ == "__main__":

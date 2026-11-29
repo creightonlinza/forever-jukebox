@@ -59,7 +59,6 @@ from ..storage import get_store
 from .jobs_runtime import (
     ALLOWED_UPLOAD_EXTS,
     ANALYSIS_MISSING_MESSAGE,
-    ERROR_GENERIC,
     delete_job_artifacts,
     download_source_audio,
     error_code_for,
@@ -75,6 +74,7 @@ from .jobs_runtime import (
     probe_audio_duration_seconds,
     recycle_job,
     resolve_source_info,
+    SourceRejected,
     sanitize_title,
     source_url_from_source_id,
     should_recycle_job,
@@ -169,10 +169,7 @@ def _find_existing_source_job(source_provider: str | None, source_id: str | None
 
 def _resolution_failure_detail(error: Exception) -> dict[str, str]:
     raw = str(error)
-    message = normalize_job_error(raw)
-    if message == ERROR_GENERIC:
-        message = ERROR_GENERIC
-    detail = {"message": message}
+    detail = {"message": normalize_job_error(raw)}
     code = error_code_for(raw)
     if code:
         detail["error_code"] = code
@@ -573,15 +570,12 @@ def create_analysis_url(
         return _job_response(existing)
     try:
         source_info = resolve_source_info(normalized_url)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-    except ValueError as exc:
-        detail = _resolution_failure_detail(exc)
-        if detail["message"] != ERROR_GENERIC:
-            raise HTTPException(status_code=400, detail=detail) from exc
+    except SourceRejected as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=_resolution_failure_detail(exc)) from exc
+        log_event("source_resolve_failed", error=str(exc))
+        status_code = 500 if isinstance(exc, RuntimeError) else 400
+        raise HTTPException(status_code=status_code, detail=_resolution_failure_detail(exc)) from exc
 
     if source_info.provider not in SUPPORTED_USER_SOURCE_PROVIDERS:
         raise HTTPException(status_code=400, detail="Unsupported URL provider")

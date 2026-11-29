@@ -165,6 +165,10 @@ def source_info_is_live(info: dict) -> bool:
     return info.get("is_live") is True
 
 
+class SourceRejected(ValueError):
+    """A source the server refuses; its message is written for the user."""
+
+
 def resolve_source_info(source_url: str) -> SourceInfo:
     if _provider_for_host(urlsplit(source_url).hostname) == "youtube" and youtube_cooldown_active():
         raise ValueError(ERROR_YOUTUBE_COOLDOWN)
@@ -183,19 +187,19 @@ def resolve_source_info(source_url: str) -> SourceInfo:
     with YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(source_url, download=False)
     if not isinstance(info, dict):
-        raise ValueError("Unsupported URL")
+        raise SourceRejected("Unsupported URL")
     entries = info.get("entries")
     if isinstance(entries, list) and entries:
-        raise ValueError("Playlists and albums are not supported")
+        raise SourceRejected("Playlists and albums are not supported")
     canonical_url = _canonical_source_url(info, source_url)
     provider = _provider_from_info(info, canonical_url)
     if provider is None:
-        raise ValueError("Unsupported URL")
+        raise SourceRejected("Unsupported URL")
     if provider == "youtube" and source_info_is_live(info):
         raise ValueError(ERROR_YOUTUBE_LIVE)
     raw_id = info.get("id")
     if not isinstance(raw_id, str) or not raw_id.strip():
-        raise ValueError("Unable to resolve source id")
+        raise SourceRejected("Unable to resolve source id")
     return SourceInfo(
         provider=provider,
         source_id=raw_id.strip(),
@@ -317,7 +321,8 @@ def _sanitize_log_text(value: str | None, max_len: int = 200) -> str | None:
     cleaned = " ".join(cleaned.split()).strip()
     if not cleaned:
         return None
-    return cleaned[:max_len]
+    # httpx error text carries the request URL, and the YouTube API puts its key in the query.
+    return re.sub(r"([?&]key=)[^&\s'\"]+", r"\1REDACTED", cleaned)[:max_len]
 
 
 def log_event(event: str, **fields: object) -> None:

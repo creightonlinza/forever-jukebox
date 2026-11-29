@@ -1067,6 +1067,28 @@ class JobRecoveryTests(unittest.TestCase):
             finally:
                 jobs.DB_PATH = original_db_path
 
+    def test_url_start_shows_only_server_written_text(self) -> None:
+        cases = (
+            (jobs_runtime_module.SourceRejected("Unsupported URL"), 400, "Unsupported URL"),
+            (ValueError("upstream detail"), 400, {"message": jobs_runtime_module.ERROR_GENERIC}),
+            (RuntimeError("upstream detail"), 500, {"message": jobs_runtime_module.ERROR_GENERIC}),
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "jobs.db"
+            init_db(db_path)
+            for error, status_code, detail in cases:
+                with (
+                    patch.object(jobs, "DB_PATH", db_path),
+                    patch.dict(os.environ, {"ALLOW_USER_URL": "true"}),
+                    patch.object(jobs, "resolve_source_info", side_effect=error),
+                    self.assertRaises(jobs.HTTPException) as raised,
+                ):
+                    jobs.create_analysis_url(
+                        BackgroundTasks(), AnalysisUrlRequest(url="https://youtu.be/notindb1234")
+                    )
+                self.assertEqual(raised.exception.status_code, status_code, error)
+                self.assertEqual(raised.exception.detail, detail, error)
+
     def test_url_start_normalizes_live_youtube_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             db_path = Path(temp_dir) / "jobs.db"
