@@ -1105,46 +1105,6 @@
         "summary": "Retry Job By Id"
       }
     },
-    "/api/logs/{job_id}": {
-      "get": {
-        "operationId": "get_job_log_api_logs__job_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "job_id",
-            "required": true,
-            "schema": {
-              "title": "Job Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "404": {
-            "description": "Not found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Job Log"
-      }
-    },
     "/api/plays/{job_id}": {
       "patch": {
         "operationId": "set_play_count_api_plays__job_id__patch",
