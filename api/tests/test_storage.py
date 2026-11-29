@@ -7,6 +7,8 @@ import io
 import json
 import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -921,11 +923,20 @@ class WorkerBackupThreadTests(unittest.TestCase):
             patch.object(
                 worker_module, "start_backup_thread", side_effect=lambda: order.append("backup")
             ),
-            patch.object(worker_module, "start_ytdlp_release_thread"),
             patch.object(worker_module, "run_worker_loop", side_effect=lambda: order.append("loop")),
         ):
             worker_module.main()
         return order
+
+    def test_worker_imports_with_the_standard_library_only(self) -> None:
+        # dev.sh runs the worker with the engine interpreter, which has no API packages; -I -S hides them all.
+        result = subprocess.run(
+            [sys.executable, "-I", "-S", "-c", "import sys; sys.path.insert(0, '.'); import worker.worker"],
+            cwd=Path(__file__).parents[1],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_main_starts_the_backup_thread_after_forking(self) -> None:
         self.assertEqual(self._run_main(1), ["backup", "loop"])

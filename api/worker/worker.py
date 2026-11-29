@@ -21,7 +21,7 @@ from api.db import (
     set_job_progress,
     set_job_status,
 )
-from api.routes.jobs_runtime import check_ytdlp_release, failure_code_for, log_event
+from api.routes.jobs_runtime import failure_code_for, log_event
 from api.storage import S3Store, StorageError, backup_databases, discard_job_files, get_store
 from api.utils import get_logger
 
@@ -52,7 +52,6 @@ STORAGE_RETRY_DELAY_S = 30.0
 STORAGE_RETRY_LIMIT = 5
 # How often a running machine checks whether its database backups are due.
 BACKUP_CHECK_INTERVAL_S = 3600.0
-YTDLP_RELEASE_CHECK_INTERVAL_S = 3600.0
 _storage_failures: dict[str, int] = {}
 logger = get_logger("foreverjukebox.worker")
 
@@ -297,16 +296,6 @@ def run_backup_checks(store: S3Store) -> None:
         time.sleep(BACKUP_CHECK_INTERVAL_S)
 
 
-def run_ytdlp_release_checks() -> None:
-    while True:
-        check_ytdlp_release()
-        time.sleep(YTDLP_RELEASE_CHECK_INTERVAL_S)
-
-
-def start_ytdlp_release_thread() -> None:
-    threading.Thread(target=run_ytdlp_release_checks, name="ytdlp-release", daemon=True).start()
-
-
 def start_backup_thread() -> None:
     """Database backups only run with bucket storage; local storage keeps none.
 
@@ -332,7 +321,6 @@ def main() -> None:
 
     if WORKER_COUNT <= 1:
         start_backup_thread()
-        start_ytdlp_release_thread()
         run_worker_loop()
         return
 
@@ -343,7 +331,6 @@ def main() -> None:
         proc.start()
         procs.append(proc)
     start_backup_thread()
-    start_ytdlp_release_thread()
 
     try:
         for proc in procs:

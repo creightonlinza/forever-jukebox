@@ -28,7 +28,6 @@ from ..db import (
     update_notify_state,
 )
 from ..env import env_positive_float
-from ..http_client import get_client
 from ..paths import DB_PATH, STORAGE_ROOT
 from ..storage import discard_job_files, get_store
 from ..utils import get_logger
@@ -521,6 +520,9 @@ def _send_ntfy(topic_key: str, message: str) -> bool:
 YTDLP_SOLVER_KEY = "ytdlp_solver_alert"
 YTDLP_RELEASE_KEY = "ytdlp_release_alert"
 YTDLP_RELEASE_URL = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
+YTDLP_RELEASE_CHECK_INTERVAL_S = 3600.0
+# Keeps the first check clear of the request that woke the machine.
+YTDLP_RELEASE_CHECK_DELAY_S = 60.0
 
 
 def _notify_once(key: str, token: str, message: str) -> None:
@@ -557,6 +559,9 @@ def check_ytdlp_release() -> None:
     if not os.environ.get(NTFY_TOPIC_ENV):
         return
     try:
+        # The worker imports this module from an environment without httpx.
+        from ..http_client import get_client
+
         tag = get_client().get(YTDLP_RELEASE_URL).raise_for_status().json()["tag_name"]
         installed = _ytdlp_version()
     except Exception as exc:
@@ -565,6 +570,13 @@ def check_ytdlp_release() -> None:
     # Versions start with a zero-padded YYYY.MM.DD, so the prefixes compare as text.
     if tag[:10] > installed[:10]:
         _notify_once(YTDLP_RELEASE_KEY, tag, f"yt-dlp stable {tag} is out. Installed {installed}.")
+
+
+def run_ytdlp_release_checks() -> None:
+    time.sleep(YTDLP_RELEASE_CHECK_DELAY_S)
+    while True:
+        check_ytdlp_release()
+        time.sleep(YTDLP_RELEASE_CHECK_INTERVAL_S)
 
 
 def _fmt_clock(moment: datetime) -> str:

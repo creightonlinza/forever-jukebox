@@ -243,11 +243,13 @@ class YtdlpAlertTests(unittest.TestCase):
             ("DB_PATH", self.db_path),
             ("_send_ntfy", self.send_mock),
             ("_ytdlp_version", lambda: "2026.11.04.232659"),
-            ("get_client", lambda: self.client),
         ):
             patcher = patch.object(jobs_runtime_module, target, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        client_patcher = patch("api.http_client.get_client", lambda: self.client)
+        client_patcher.start()
+        self.addCleanup(client_patcher.stop)
         env_patcher = patch.dict("os.environ", {jobs_runtime_module.NTFY_TOPIC_ENV: "test-topic"})
         env_patcher.start()
         self.addCleanup(env_patcher.stop)

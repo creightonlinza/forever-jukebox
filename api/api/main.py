@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import logging
 import re
+import threading
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -31,6 +32,7 @@ from .routes.config import router as config_router
 from .routes.admin import router as admin_router
 from .routes.favorites import router as favorites_router
 from .routes.jobs import router as jobs_router
+from .routes.jobs_runtime import run_ytdlp_release_checks
 from .routes.media import router as media_router
 from .routes.search import router as search_router
 
@@ -244,6 +246,7 @@ def _startup() -> None:
     (STORAGE_ROOT / "audio").mkdir(parents=True, exist_ok=True)
     (STORAGE_ROOT / "analysis").mkdir(parents=True, exist_ok=True)
     (STORAGE_ROOT / "logs").mkdir(parents=True, exist_ok=True)
+    threading.Thread(target=run_ytdlp_release_checks, name="ytdlp-release", daemon=True).start()
 
 
 @app.on_event("shutdown")
