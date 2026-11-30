@@ -68,6 +68,7 @@ Optional:
 - `ALLOW_FAVORITES_SYNC`: optional; defaults to `false`. Set `true` to enable favorites sync endpoints.
 - `HOSTED_BY_NAME`: optional; shows an instance host credit in the web footer.
 - `HOSTED_BY_URL`: optional; links the host credit when `HOSTED_BY_NAME` is set.
+- `FEEDBACK_FORM`: optional; shows the **Report a bug** button in Settings, which posts to your own Google Form. Format: `<form id>,<feedback entry>,<app version entry>,<device entry>,<host entry>`, with the numeric part of each field's `entry.<number>` name. Unset or malformed hides the button.
 - `PORT`: optional; defaults to `8000`.
 - `STORAGE_BACKEND`: optional; defaults to `local` (audio and analysis under `api/storage/`). Set `s3` to keep them in an S3-compatible bucket (such as Tigris on Fly.io) instead; see [`DEPLOYMENT.md`](./DEPLOYMENT.md#optional-s3-compatible-object-storage).
 
@@ -87,6 +88,7 @@ ALLOW_USER_URL=false
 ALLOW_FAVORITES_SYNC=false
 HOSTED_BY_NAME=
 HOSTED_BY_URL=
+FEEDBACK_FORM=
 PORT=8000
 ```
 

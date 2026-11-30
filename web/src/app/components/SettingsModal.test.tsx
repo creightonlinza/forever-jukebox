@@ -32,6 +32,11 @@ describe("SettingsModal", () => {
       useAppStore.setState({
         settingsModalOpen: false,
         feedbackModalOpen: false,
+        appConfig: {
+          allow_user_upload: false,
+          allow_user_url: false,
+          feedback_form: "form,1,2,3,4",
+        },
         theme: "dark",
         sleepTimer: {
           configuredDurationMs: null,
@@ -262,6 +267,14 @@ describe("SettingsModal", () => {
     const state = useAppStore.getState();
     expect(state.settingsModalOpen).toBe(false);
     expect(state.feedbackModalOpen).toBe(true);
+  });
+
+  it("hides the bug button when no feedback form is configured", () => {
+    render(<SettingsModal />);
+    act(() => {
+      useAppStore.setState({ settingsModalOpen: true, appConfig: null });
+    });
+    expect(document.getElementById("settings-report-bug")).toBeNull();
   });
 
   it("focuses Close, not the bug button, when opened", () => {

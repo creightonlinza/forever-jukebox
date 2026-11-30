@@ -45,6 +45,7 @@ Optional:
 - `ALLOW_FAVORITES_SYNC`
 - `HOSTED_BY_NAME`
 - `HOSTED_BY_URL`
+- `FEEDBACK_FORM`
 
 For defaults and behavior details, see the canonical Docker env reference in the root README: [`../README.md#docker-production`](../README.md#docker-production).
 
@@ -65,6 +66,7 @@ export WORKER_COUNT=1
 # export ALLOW_FAVORITES_SYNC=true
 # export HOSTED_BY_NAME="Example Host"
 # export HOSTED_BY_URL="https://example.com"
+# export FEEDBACK_FORM="<form id>,<feedback entry>,<app version entry>,<device entry>,<host entry>"
 ```
 
 ## yt-dlp EJS runtime
@@ -145,7 +147,7 @@ Get app configuration flags:
 curl "/api/app-config"
 ```
 
-Response fields include `allow_user_upload`, `allow_user_url`, `max_upload_size` (bytes, only when uploads enabled), `allowed_upload_exts` (only when uploads enabled), optional `max_track_length` (minutes), `max_favorites`, and optional `hosted_by_name` / `hosted_by_url` footer credit fields.
+Response fields include `allow_user_upload`, `allow_user_url`, `max_upload_size` (bytes, only when uploads enabled), `allowed_upload_exts` (only when uploads enabled), optional `max_track_length` (minutes), `max_favorites`, optional `hosted_by_name` / `hosted_by_url` footer credit fields, and optional `feedback_form`.
 
 Fetch audio for a job:
 

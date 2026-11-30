@@ -31,6 +31,7 @@ def get_app_config() -> JSONResponse:
         max_favorites=max_favorites(),
         hosted_by_name=env_string("HOSTED_BY_NAME"),
         hosted_by_url=env_string("HOSTED_BY_URL"),
+        feedback_form=env_string("FEEDBACK_FORM"),
     )
     return JSONResponse(payload.model_dump(), status_code=200)
 

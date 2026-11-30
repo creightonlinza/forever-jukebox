@@ -9,6 +9,7 @@ import {
 } from "../i18n";
 import { trackEvent } from "../analytics";
 import { SLEEP_TIMER_OPTIONS, setSleepTimer } from "../playback";
+import { parseFeedbackForm } from "../feedback";
 import { useAppStore } from "../store";
 import type { ThemeName } from "../themeConfig";
 import { showToast } from "../ui";
@@ -157,6 +158,10 @@ export function SettingsModal() {
     }
   }, [configuredDurationMs]);
 
+  const feedbackEnabled = useAppStore(
+    (state) => parseFeedbackForm(state.appConfig?.feedback_form) !== null,
+  );
+
   const close = () => useAppStore.setState({ settingsModalOpen: false });
 
   // The feedback modal records its focus-restore target as it opens, and the
@@ -200,21 +205,23 @@ export function SettingsModal() {
       <div className="modal-header">
         <h2>{t("settings.title")}</h2>
         <div className="modal-header-actions">
-          <button
-            type="button"
-            id="settings-report-bug"
-            className="modal-close settings-report-bug"
-            aria-label={t("settings.reportBug")}
-            title={t("settings.reportBug")}
-            onClick={openFeedback}
-          >
-            <span
-              className="material-symbols-outlined modal-close-icon"
-              aria-hidden="true"
+          {feedbackEnabled ? (
+            <button
+              type="button"
+              id="settings-report-bug"
+              className="modal-close settings-report-bug"
+              aria-label={t("settings.reportBug")}
+              title={t("settings.reportBug")}
+              onClick={openFeedback}
             >
-              bug_report
-            </span>
-          </button>
+              <span
+                className="material-symbols-outlined modal-close-icon"
+                aria-hidden="true"
+              >
+                bug_report
+              </span>
+            </button>
+          ) : null}
           <button
             type="button"
             id="settings-close"

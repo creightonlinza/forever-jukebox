@@ -102,9 +102,9 @@ class RobotsTests(unittest.TestCase):
         self.assertIn("Sitemap: https://example.com/sitemap.xml", body)
 
     def test_robots_uses_request_host(self) -> None:
-        body = robots_txt(_request(host="forever-jukebox.fly.dev")).body.decode()
+        body = robots_txt(_request(host="other.example.com")).body.decode()
 
-        self.assertIn("Sitemap: https://forever-jukebox.fly.dev/sitemap.xml", body)
+        self.assertIn("Sitemap: https://other.example.com/sitemap.xml", body)
 
 
 class HeadInjectionTests(unittest.TestCase):
@@ -179,7 +179,6 @@ class SocialMetaTests(unittest.TestCase):
         meta = _social_meta("https://fj-other.example", "https://fj-other.example/")
 
         self.assertIn("https://fj-other.example/og-image.png", meta)
-        self.assertNotIn("forever-jukebox.fly.dev", meta)
 
     def test_includes_title_description_and_twitter_card(self) -> None:
         meta = _social_meta("https://example.com", "https://example.com/")

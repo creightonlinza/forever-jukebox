@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { submitFeedback } from "./feedback";
+import { parseFeedbackForm, submitFeedback } from "./feedback";
 import { useAppStore } from "./store";
 
-const HOST_ENTRY = "entry.2053321578";
+const FORM = "form-ID_1,11,22,33,44";
+const HOST_ENTRY = "entry.44";
 const ORIGIN = "https://jukebox.example";
 
 function lastCall() {
@@ -14,12 +15,20 @@ describe("submitFeedback", () => {
   beforeEach(() => {
     globalThis.fetch = vi.fn().mockResolvedValue(new Response(null));
     vi.stubGlobal("location", { origin: ORIGIN });
+    useAppStore.setState({
+      appConfig: {
+        allow_user_upload: false,
+        allow_user_url: false,
+        feedback_form: FORM,
+      },
+    });
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     useAppStore.setState({
+      appConfig: null,
       lastTrackId: null,
       lastJobId: null,
       tuningParams: null,
@@ -31,13 +40,21 @@ describe("submitFeedback", () => {
     await submitFeedback("Playback stalls on track change");
     const { url, init, body } = lastCall();
 
-    expect(url).toMatch(/^https:\/\/docs\.google\.com\/forms\/d\/e\/.+\/formResponse$/);
+    expect(url).toBe(
+      "https://docs.google.com/forms/d/e/form-ID_1/formResponse",
+    );
     expect(init.method).toBe("POST");
     const params = new URLSearchParams(body);
-    expect(params.get("entry.1981349269")).toBe("Playback stalls on track change");
-    expect(params.get("entry.921237093")).toMatch(/^Web /);
-    expect(params.get("entry.1749929406")).not.toBeNull();
-    expect(params.get("entry.2053321578")).not.toBeNull();
+    expect(params.get("entry.11")).toBe("Playback stalls on track change");
+    expect(params.get("entry.22")).toMatch(/^Web /);
+    expect(params.get("entry.33")).not.toBeNull();
+    expect(params.get("entry.44")).not.toBeNull();
+  });
+
+  it("sends nothing and reports failure when no form is configured", async () => {
+    useAppStore.setState({ appConfig: null });
+    await expect(submitFeedback("hi")).resolves.toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("sends the origin as host when no track is in context", async () => {
@@ -70,7 +87,7 @@ describe("submitFeedback", () => {
 
   it("encodes spaces as + rather than %20", async () => {
     await submitFeedback("two words");
-    expect(lastCall().body).toContain("entry.1981349269=two+words");
+    expect(lastCall().body).toContain("entry.11=two+words");
   });
 
   it("uses no-cors and leaves the content type to URLSearchParams", async () => {
@@ -109,5 +126,31 @@ describe("submitFeedback", () => {
     const pending = submitFeedback("hi");
     await vi.advanceTimersByTimeAsync(30_000);
     await expect(pending).resolves.toBe(false);
+  });
+});
+
+describe("parseFeedbackForm", () => {
+  it("rejects unset and malformed values", () => {
+    for (const value of [
+      undefined,
+      null,
+      "",
+      "form,1,2,3",
+      "form,1,2,3,4,5",
+      "form,1,2,3,x",
+      "fo/rm,1,2,3,4",
+      ",1,2,3,4",
+    ]) {
+      expect(parseFeedbackForm(value)).toBeNull();
+    }
+  });
+
+  it("trims whitespace around each part", () => {
+    expect(parseFeedbackForm(" form , 1, 2 ,3,4 ")?.entry).toEqual({
+      feedback: "entry.1",
+      appVersion: "entry.2",
+      device: "entry.3",
+      host: "entry.4",
+    });
   });
 });
