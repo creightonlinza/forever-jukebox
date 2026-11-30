@@ -84,6 +84,13 @@ class AppConfigTests(unittest.TestCase):
         self.assertIsNone(payload["hosted_by_name"])
         self.assertIsNone(payload["hosted_by_url"])
 
+    def test_app_config_includes_feedback_form_env(self) -> None:
+        with patch.dict(os.environ, {"FEEDBACK_FORM": "form,1,2,3,4"}, clear=True):
+            response = get_app_config()
+
+        payload = json.loads(response.body)
+        self.assertEqual(payload["feedback_form"], "form,1,2,3,4")
+
 
 if __name__ == "__main__":
     unittest.main()

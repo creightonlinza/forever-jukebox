@@ -1,18 +1,35 @@
 import { getCurrentTrackId, useAppStore } from "./store";
 import { urlForTrack } from "./tabs";
 
-// In-app feedback posts straight to a Google Form: no backend, no auth, no
-// accounts. The same form receives the Android app's reports, so the version
-// field is prefixed to keep the two platforms apart in the response sheet.
-const FORM_ID = "1FAIpQLSfFuWOCsqy6_U2eSJu316aFR_O9_-d80yDGzjfmFpfCYvVb6Q";
-const ENDPOINT = `https://docs.google.com/forms/d/e/${FORM_ID}/formResponse`;
+// In-app feedback posts straight to the instance's Google Form. Other clients
+// may post to the same form, so the version field carries the platform.
+type FeedbackForm = {
+  endpoint: string;
+  entry: { feedback: string; appVersion: string; device: string; host: string };
+};
 
-const ENTRY = {
-  feedback: "entry.1981349269",
-  appVersion: "entry.921237093",
-  device: "entry.1749929406",
-  host: "entry.2053321578",
-} as const;
+// Config value: "<form id>,<feedback>,<app version>,<device>,<host>", where
+// the last four are the numeric entry IDs of the form's fields.
+export function parseFeedbackForm(
+  value: string | null | undefined,
+): FeedbackForm | null {
+  const parts = (value ?? "").split(",").map((part) => part.trim());
+  const [formId, ...entries] = parts;
+  if (
+    parts.length !== 5 ||
+    !/^[\w-]+$/.test(formId) ||
+    !entries.every((id) => /^\d+$/.test(id))
+  ) {
+    return null;
+  }
+  const [feedback, appVersion, device, host] = entries.map(
+    (id) => `entry.${id}`,
+  );
+  return {
+    endpoint: `https://docs.google.com/forms/d/e/${formId}/formResponse`,
+    entry: { feedback, appVersion, device, host },
+  };
+}
 
 const TIMEOUT_MS = 30_000;
 
@@ -49,11 +66,17 @@ function hostSummary(): string {
 // fetch means the request reached Google, not that the row was recorded.
 // Genuine network failure (offline, DNS, timeout) still rejects.
 export async function submitFeedback(text: string): Promise<boolean> {
+  const form = parseFeedbackForm(
+    useAppStore.getState().appConfig?.feedback_form,
+  );
+  if (!form) {
+    return false;
+  }
   const body = new URLSearchParams({
-    [ENTRY.feedback]: text,
-    [ENTRY.appVersion]: `Web ${__APP_VERSION__}`,
-    [ENTRY.device]: deviceSummary(),
-    [ENTRY.host]: hostSummary(),
+    [form.entry.feedback]: text,
+    [form.entry.appVersion]: `Web ${__APP_VERSION__}`,
+    [form.entry.device]: deviceSummary(),
+    [form.entry.host]: hostSummary(),
   });
 
   // AbortSignal.timeout is unavailable on the legacy targets the bundle
@@ -63,7 +86,7 @@ export async function submitFeedback(text: string): Promise<boolean> {
   try {
     // Content-Type is left to URLSearchParams: a hand-set header is not
     // CORS-safelisted and would be rejected under no-cors.
-    await fetch(ENDPOINT, {
+    await fetch(form.endpoint, {
       method: "POST",
       mode: "no-cors",
       body,

@@ -22,6 +22,7 @@ services:
       ALLOW_FAVORITES_SYNC: "${ALLOW_FAVORITES_SYNC:-}"
       HOSTED_BY_NAME: "${HOSTED_BY_NAME:-}"
       HOSTED_BY_URL: "${HOSTED_BY_URL:-}"
+      FEEDBACK_FORM: "${FEEDBACK_FORM:-}"
     restart: unless-stopped
 
 volumes:

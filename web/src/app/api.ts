@@ -89,6 +89,7 @@ export type AppConfig = {
   max_favorites?: number | null;
   hosted_by_name?: string | null;
   hosted_by_url?: string | null;
+  feedback_form?: string | null;
 };
 
 export type FavoritesSyncResponse = {

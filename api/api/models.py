@@ -172,6 +172,7 @@ class AppConfigResponse(BaseModel):
     max_favorites: int
     hosted_by_name: str | None = None
     hosted_by_url: str | None = None
+    feedback_form: str | None = None
 
 
 class FavoriteTrack(BaseModel):
