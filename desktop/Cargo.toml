@@ -1,0 +1,46 @@
+[package]
+name = "forever-jukebox-desktop"
+version = "0.1.0"
+edition = "2021"
+description = "Native desktop client for Forever Jukebox"
+license = "MIT"
+readme = "README.md"
+publish = false
+
+[[bin]]
+name = "forever-jukebox"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.32", default-features = false, features = ["glow", "default_fonts"] }
+egui = "0.32"
+rodio = { version = "0.21", default-features = false, features = ["playback"] }
+symphonia = { version = "0.6.1", default-features = false, features = [
+  "mkv",
+  "isomp4",
+  "ogg",
+  "wav",
+  "mp3",
+  "aac",
+  "flac",
+  "vorbis",
+  "pcm",
+  "adpcm",
+  "all-meta",
+] }
+symphonia-opus = "0.1.3"
+reqwest = { version = "0.12", default-features = false, features = [
+  "rustls-tls",
+  "json",
+  "blocking",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+directories = "6"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = true

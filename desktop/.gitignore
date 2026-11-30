@@ -1,0 +1,3 @@
+/target
+# The repo root ignores *.toml for Fly config; re-include the crate manifest.
+!Cargo.toml
