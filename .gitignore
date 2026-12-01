@@ -20,3 +20,6 @@ __pycache__/
 # Playwright e2e artifacts
 web/playwright-report/
 web/test-results/
+
+# Local-only scripts, ops kits and exports
+local-tools/
