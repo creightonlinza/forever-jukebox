@@ -547,11 +547,8 @@ def _ytdlp_version() -> str:
 def notify_ytdlp_solver_failure() -> None:
     """One alert a day for each installed yt-dlp build whose JS challenge solver fails."""
     installed = _ytdlp_version()
-    _notify_once(
-        YTDLP_SOLVER_KEY,
-        f"{installed} {datetime.now(timezone.utc).date()}",
-        f"yt-dlp {installed} fails YouTube JS challenges. Redeploy with --no-cache for the current nightly.",
-    )
+    token = f"{installed} {datetime.now(timezone.utc).date()}"
+    _notify_once(YTDLP_SOLVER_KEY, token, f"yt-dlp {installed} fails YouTube JS challenges.")
 
 
 def check_ytdlp_release() -> None:

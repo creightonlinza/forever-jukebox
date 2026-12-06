@@ -265,7 +265,10 @@ class YtdlpAlertTests(unittest.TestCase):
         ytdlp_logger.warning("[youtube] abc: n challenge solving failed: Some formats may be missing")
         ytdlp_logger.warning("[youtube] abc: Signature solving failed: Some formats may be missing")
         self.assertEqual(self.send_mock.call_count, 1)
-        self.assertIn("2026.11.04.232659", self.send_mock.call_args.args[1])
+        self.assertEqual(
+            self.send_mock.call_args.args[1],
+            "[Forever Jukebox] yt-dlp 2026.11.04.232659 fails YouTube JS challenges.",
+        )
         with patch.object(jobs_runtime_module, "_ytdlp_version", lambda: "2026.11.24.232653"):
             ytdlp_logger.warning("[youtube] abc: n challenge solving failed")
         self.assertEqual(self.send_mock.call_count, 2)
