@@ -12,6 +12,7 @@ import {
   handleKeyup as playbackHandleKeyup,
   handleWindowBlur as playbackHandleWindowBlur,
 } from "../playback-ui";
+import { watchPointerFocus } from "@forever-jukebox/shared/ui/editableTarget";
 import { FaqPanel } from "./FaqPanel";
 import { FeedbackModal } from "./FeedbackModal";
 import { Footer } from "./Footer";
@@ -117,11 +118,15 @@ function useGlobalHotkeys() {
         playbackHandleWindowBlur();
       }
     };
+    const stopPointerFocus = watchPointerFocus(
+      () => useAppStore.getState().activeTabId === "play",
+    );
     window.addEventListener("keydown", onKeydown);
     window.addEventListener("keyup", onKeyup);
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      stopPointerFocus();
       window.removeEventListener("keydown", onKeydown);
       window.removeEventListener("keyup", onKeyup);
       window.removeEventListener("blur", onBlur);
