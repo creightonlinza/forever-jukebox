@@ -286,6 +286,10 @@ export function initializePlayback(): void {
           highlightJump && typeof engineState.lastJumpToIndex === "number"
             ? engineState.lastJumpToIndex
             : engineState.currentBeatIndex;
+        jukebox.setUpcomingJump(
+          engineState.nextJumpFromIndex ?? null,
+          engineState.nextJumpToIndex ?? null,
+        );
         jukebox.update(jumpTo, highlightJump, jumpFrom);
         if (jumpTo !== engineState.currentBeatIndex) {
           jukebox.update(engineState.currentBeatIndex, false, jumpTo);

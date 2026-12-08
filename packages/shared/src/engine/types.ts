@@ -86,4 +86,7 @@ export interface JukeboxState {
   currentThreshold: number;
   lastBranchPoint: number;
   curRandomBranchChance: number;
+  // The next branch jump in sight: its edge source and destination beats.
+  nextJumpFromIndex?: number | null;
+  nextJumpToIndex?: number | null;
 }

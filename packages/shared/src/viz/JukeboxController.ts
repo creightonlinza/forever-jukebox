@@ -44,6 +44,10 @@ export class JukeboxController {
     this.viz.update(index, animate, previousIndex);
   }
 
+  setUpcomingJump(from: number | null, to: number | null) {
+    this.viz.setUpcomingJump(from, to);
+  }
+
   reset() {
     this.viz.reset();
   }
