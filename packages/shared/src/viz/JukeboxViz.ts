@@ -62,8 +62,8 @@ const APPROACH_SWING = 3.5;
 const APPROACH_REDRAW_MS = 50;
 
 // Eased 0..1 brightness of the upcoming jump arc, 1 when the jump is due.
-export function approachLevel(beatsAway: number, reach = APPROACH_BEATS) {
-  const closeness = 1 - Math.min(1, Math.max(0, beatsAway / reach));
+export function approachLevel(beatsAway: number) {
+  const closeness = 1 - Math.min(1, Math.max(0, beatsAway / APPROACH_BEATS));
   return closeness * closeness;
 }
 
@@ -844,7 +844,7 @@ class CanvasViz {
     const elapsed = (performance.now() - this.currentIndexAt) / 1000;
     const phase = duration > 0 ? Math.min(1, Math.max(0, elapsed / duration)) : 1;
     const beatsAway = jump.from - this.currentIndex - phase;
-    if (beatsAway < 0 || beatsAway > APPROACH_BEATS + 1) {
+    if (beatsAway < 0) {
       return null;
     }
     const level = approachLevel(beatsAway);

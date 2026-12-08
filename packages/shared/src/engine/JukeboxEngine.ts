@@ -213,13 +213,13 @@ export class JukeboxEngine {
   }
 
   // The next branch jump: fromIndex is the edge source; playback leaves from fromIndex - 1.
+  // Null at play velocity other than 1, where playback does not leave from fromIndex - 1.
   getUpcomingJump(): UpcomingJump | null {
+    if (this.playVelocity !== 1) {
+      return null;
+    }
     const pending = this.pendingAdvance;
-    if (
-      pending?.shouldJump &&
-      pending.selectedBranch &&
-      pending.jumpFromIndex !== null
-    ) {
+    if (pending?.selectedBranch && pending.jumpFromIndex !== null) {
       return { fromIndex: pending.jumpFromIndex, toIndex: pending.chosenIndex };
     }
     return this.upcomingJump;
@@ -865,7 +865,6 @@ export class JukeboxEngine {
           const stopScheduled =
             scheduleJump &&
             (this.player.scheduleStop?.(sourceBoundaryTime) ?? false);
-          this.upcomingJump = null;
           return {
             boundaryAudioTime,
             chosenIndex: currentIndex,
@@ -961,11 +960,7 @@ export class JukeboxEngine {
         };
       }
     }
-    if (scheduleJump && currentIndex >= 0) {
-      this.upcomingJump = selectedBranch
-        ? null
-        : this.predictUpcomingJump(chosenIndex);
-    }
+    this.upcomingJump = this.predictUpcomingJump(chosenIndex);
     return {
       boundaryAudioTime,
       chosenIndex,
@@ -983,8 +978,7 @@ export class JukeboxEngine {
       !this.graph ||
       this.forceBranch ||
       this.bringItHomeMode ||
-      this.freezeCurrentBeat ||
-      this.playVelocity !== 1
+      this.freezeCurrentBeat
     ) {
       return null;
     }

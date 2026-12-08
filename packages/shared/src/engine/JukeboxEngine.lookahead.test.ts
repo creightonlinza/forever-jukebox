@@ -76,9 +76,11 @@ function makePlayer(): JukeboxPlayer {
 }
 
 type EngineInternals = {
+  player: JukeboxPlayer;
   analysis: TrackAnalysis;
   graph: JukeboxGraphState;
   beats: QuantumBase[];
+  ticking: boolean;
   currentBeatIndex: number;
   nextAudioTime: number;
   beatVisits: number[];
@@ -111,9 +113,9 @@ function step(internals: EngineInternals, index: number) {
   internals.preparePendingAdvance(index + 1);
 }
 
-// Plays until a jump is in sight more than two beats ahead; returns the next step.
-function playUntilJumpInSight(engine: JukeboxEngine, internals: EngineInternals): number {
-  for (let index = 0; index < 400; index += 1) {
+// Plays from step `from` until a jump is in sight more than two beats ahead; returns the next step.
+function playUntilJumpInSight(engine: JukeboxEngine, internals: EngineInternals, from = 0): number {
+  for (let index = from; index < from + 400; index += 1) {
     step(internals, index);
     const upcoming = engine.getUpcomingJump();
     if (upcoming && upcoming.fromIndex - internals.currentBeatIndex > 2) {
@@ -121,6 +123,21 @@ function playUntilJumpInSight(engine: JukeboxEngine, internals: EngineInternals)
     }
   }
   throw new Error("no jump came into sight");
+}
+
+// Ticks on from `next` until a jump is in sight, then until it is taken; the taken jump is the announced one.
+function expectAnnouncedJumpTaken(engine: JukeboxEngine, internals: EngineInternals, next: number) {
+  const from = playUntilJumpInSight(engine, internals, next);
+  const announced = engine.getUpcomingJump()!;
+  for (let index = from; index < from + 40; index += 1) {
+    const before = internals.currentBeatIndex;
+    step(internals, index);
+    if (engine.getLastJumpWasBranch()) {
+      expect([before + 1, internals.currentBeatIndex]).toEqual([announced.fromIndex, announced.toIndex]);
+      return;
+    }
+  }
+  throw new Error("the announced jump was not taken");
 }
 
 // The one-beat-ahead selection loop with a plain seeded rng.
@@ -215,9 +232,29 @@ function snapshot(internals: EngineInternals) {
 const SEEDS = [1, 7, 42, 1337, 90210];
 
 describe("JukeboxEngine jump look-ahead", () => {
-  it("announces each branch jump beforehand and then takes exactly that jump", () => {
+  // Force branch announces only the prepared jump, one beat ahead.
+  it.each([
+    ["the track anchor", () => {}, JUMP_LOOKAHEAD_BEATS + 1, 8],
+    [
+      "a pinned anchor",
+      (engine: JukeboxEngine, internals: EngineInternals) =>
+        engine.setUserAnchorEdge(
+          internals.graph.allEdges.find((edge) => edge.src.which === 44 && edge.dest.which === 28)!,
+        ),
+      JUMP_LOOKAHEAD_BEATS + 1,
+      8,
+    ],
+    ["a custom anchor", (engine: JukeboxEngine) => engine.setCustomAnchor(50, 30), JUMP_LOOKAHEAD_BEATS + 1, 8],
+    ["force branch", (engine: JukeboxEngine) => engine.setForceBranch(true), 1, 1],
+  ] as const)("announces each branch jump beforehand and then takes exactly that jump with %s", (
+    _label,
+    setup: (engine: JukeboxEngine, internals: EngineInternals) => unknown,
+    reach,
+    notice,
+  ) => {
     for (const seed of SEEDS) {
       const { engine, internals } = makeEngine(seed);
+      setup(engine, internals);
       let announced: (UpcomingJump & { atStep: number }) | null = null;
       let jumps = 0;
       let longestNotice = 0;
@@ -252,12 +289,12 @@ describe("JukeboxEngine jump look-ahead", () => {
         }
         if (upcoming) {
           expect(upcoming.fromIndex - now).toBeGreaterThanOrEqual(1);
-          expect(upcoming.fromIndex - now).toBeLessThanOrEqual(JUMP_LOOKAHEAD_BEATS + 1);
+          expect(upcoming.fromIndex - now).toBeLessThanOrEqual(reach);
         }
       }
 
       expect(jumps, `seed ${seed}: jumps`).toBeGreaterThan(10);
-      expect(longestNotice, `seed ${seed}: longest notice`).toBeGreaterThanOrEqual(8);
+      expect(longestNotice, `seed ${seed}: longest notice`).toBeGreaterThanOrEqual(notice);
     }
   });
 
@@ -357,9 +394,17 @@ describe("JukeboxEngine jump look-ahead", () => {
   describe("drops the plan", () => {
     function inSight() {
       const { engine, internals } = makeEngine(7);
-      playUntilJumpInSight(engine, internals);
+      const next = playUntilJumpInSight(engine, internals);
       expect(engine.getUpcomingJump()).not.toBeNull();
-      return { engine, internals };
+      return { engine, internals, next };
+    }
+
+    // Ticks on from `next`; no jump is announced on any beat.
+    function expectNoJumpAnnounced(engine: JukeboxEngine, internals: EngineInternals, next: number) {
+      for (let index = next; index < next + 40; index += 1) {
+        step(internals, index);
+        expect(engine.getUpcomingJump(), `step ${index}`).toBeNull();
+      }
     }
 
     it("on seekToBeat", () => {
@@ -375,9 +420,11 @@ describe("JukeboxEngine jump look-ahead", () => {
     });
 
     it("on setBringItHomeMode(true)", () => {
-      const { engine } = inSight();
+      const { engine, internals, next } = inSight();
+      internals.ticking = true;
       engine.setBringItHomeMode(true);
       expect(engine.getUpcomingJump()).toBeNull();
+      expectNoJumpAnnounced(engine, internals, next);
     });
 
     it("on updateConfig", () => {
@@ -437,6 +484,103 @@ describe("JukeboxEngine jump look-ahead", () => {
       const { engine } = inSight();
       engine.syncToPlaybackPosition();
       expect(engine.getUpcomingJump()).toBeNull();
+    });
+
+    it("on loadAnalysis", () => {
+      const { engine } = inSight();
+      const beats = Array.from({ length: 8 }, (_item, i) => ({ start: i, duration: 1, confidence: 1 }));
+      engine.loadAnalysis({ sections: [], bars: [], beats, tatums: [], segments: [] });
+      expect(engine.getUpcomingJump()).toBeNull();
+    });
+
+    it("on stopJukebox", () => {
+      const { engine } = inSight();
+      engine.stopJukebox();
+      expect(engine.getUpcomingJump()).toBeNull();
+    });
+
+    it("on setPlayVelocity", () => {
+      for (const velocity of [2, -1, 0]) {
+        const { engine, internals, next } = inSight();
+        internals.ticking = true;
+        engine.setPlayVelocity(velocity);
+        expect(engine.getUpcomingJump(), `velocity ${velocity}`).toBeNull();
+        expectNoJumpAnnounced(engine, internals, next);
+      }
+    });
+
+    it("on setFreezeCurrentBeat", () => {
+      const sight = inSight();
+      const { engine, internals } = sight;
+      let { next } = sight;
+      // Freezes with the jump source within the lookahead of the frozen beat.
+      while (engine.getUpcomingJump()!.fromIndex - internals.currentBeatIndex > JUMP_LOOKAHEAD_BEATS) {
+        step(internals, next);
+        next += 1;
+      }
+      internals.ticking = true;
+      engine.setFreezeCurrentBeat(true);
+      expect(engine.getUpcomingJump()).toBeNull();
+      expectNoJumpAnnounced(engine, internals, next);
+    });
+
+    it("when the next boundary is too close to schedule a jump", () => {
+      const { engine, internals, next } = inSight();
+      internals.player.getCurrentTime = () => internals.currentBeatIndex + 0.99;
+      step(internals, next);
+      expect(engine.getUpcomingJump()).toBeNull();
+    });
+
+    it("when the player fails to schedule the jump", () => {
+      const { engine, internals, next } = inSight();
+      const announced = engine.getUpcomingJump()!;
+      const scheduleJump = vi.fn(() => false);
+      internals.player.scheduleJump = scheduleJump;
+      for (let index = next; internals.currentBeatIndex + 1 < announced.fromIndex; index += 1) {
+        step(internals, index);
+      }
+      expect(scheduleJump).toHaveBeenCalledTimes(1);
+      expect(engine.getUpcomingJump()).toBeNull();
+    });
+
+    it("on applyAnchorParam", () => {
+      const custom = inSight();
+      expect(custom.engine.applyAnchorParam({ custom: { src: 50, dest: 30 } })).toBe(true);
+      expect(custom.engine.getUpcomingJump()).toBeNull();
+      const pinned = inSight();
+      const backward = pinned.internals.graph.allEdges.find(
+        (edge) => !edge.deleted && edge.dest.which < edge.src.which,
+      );
+      expect(pinned.engine.applyAnchorParam({ edgeId: backward!.id })).toBe(true);
+      expect(pinned.engine.getUpcomingJump()).toBeNull();
+    });
+  });
+
+  it("keeps the plan when setForceBranch leaves force branch unchanged", () => {
+    const { engine, internals } = makeEngine(7);
+    playUntilJumpInSight(engine, internals);
+    const announced = engine.getUpcomingJump();
+    engine.setForceBranch(false);
+    expect(engine.getUpcomingJump()).toEqual(announced);
+  });
+
+  describe("announces again", () => {
+    it("on setForceBranch(false) after true", () => {
+      const { engine, internals } = makeEngine(7);
+      const next = playUntilJumpInSight(engine, internals);
+      internals.ticking = true;
+      engine.setForceBranch(true);
+      engine.setForceBranch(false);
+      expectAnnouncedJumpTaken(engine, internals, next);
+    });
+
+    it("on setBringItHomeMode(false) after true", () => {
+      const { engine, internals } = makeEngine(7);
+      const next = playUntilJumpInSight(engine, internals);
+      internals.ticking = true;
+      engine.setBringItHomeMode(true);
+      engine.setBringItHomeMode(false);
+      expectAnnouncedJumpTaken(engine, internals, next);
     });
   });
 });

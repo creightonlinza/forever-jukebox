@@ -241,6 +241,19 @@ export function TuningModal({
                 />
                 <span>{t("tuning.highlightAnchor")}</span>
               </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={tuneForm.highlightUpcomingJump}
+                  onChange={(event) =>
+                    setTuneForm((prev) => ({
+                      ...prev,
+                      highlightUpcomingJump: event.target.checked,
+                    }))
+                  }
+                />
+                <span>{t("tuning.highlightUpcomingJump")}</span>
+              </label>
             </div>
           </div>
           <div id="tuning-panel-extras" className={activeTab === "extras" ? "" : "hidden"}>

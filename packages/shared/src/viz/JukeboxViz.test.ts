@@ -873,7 +873,7 @@ describe("JukeboxViz", () => {
       (window as any).setTimeout = setTimeoutSpy;
       (window as any).clearTimeout = vi.fn();
       const litEdges = () => drawEdge.mock.calls.map((call) => call[1]);
-      return { viz, active, drawEdge, setTimeoutSpy, litEdges, upcoming, other };
+      return { viz, active, beats, drawEdge, setTimeoutSpy, litEdges, upcoming, other };
     }
 
     it("eases the approach level from 0 at the reach to 1 at the jump", () => {
@@ -906,6 +906,27 @@ describe("JukeboxViz", () => {
       expect(drawEdge.mock.calls[2][2]).toBe(
         `rgba(255, 212, 106, ${Math.sqrt(level)})`
       );
+    });
+
+    it("redraws only when the upcoming jump changes and restores the line cap", () => {
+      const { viz, active, drawEdge, litEdges, upcoming } = mountGlow();
+      viz.update(6, false, null);
+      active.overlayCtx.lineCap = "square";
+      viz.setUpcomingJump(10, 2);
+      expect(litEdges()).toEqual([upcoming, upcoming, upcoming]);
+      expect(active.overlayCtx.lineCap).toBe("square");
+      drawEdge.mockClear();
+      viz.setUpcomingJump(10, 2);
+      expect(litEdges()).toEqual([]);
+    });
+
+    it("treats a zero-length beat as played through", () => {
+      const { viz, beats, drawEdge, setTimeoutSpy } = mountGlow();
+      beats[6].duration = 0;
+      viz.update(6, false, null);
+      viz.setUpcomingJump(10, 2);
+      expect(drawEdge.mock.calls[2][3]).toBe(1 + 2.5 * approachLevel(3));
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
     });
 
     it("draws nothing with no upcoming jump, past the jump, out of reach or for a deleted edge", () => {
@@ -968,11 +989,14 @@ describe("JukeboxViz", () => {
     });
 
     it("clears on reset and carries over a layout switch", () => {
-      const { viz, active, litEdges } = mountGlow();
+      const { viz, active, upcoming } = mountGlow();
       viz.update(6, false, null);
       viz.setUpcomingJump(10, 2);
       viz.reset();
       expect(active.upcomingJump).toBeNull();
+      viz.setActiveIndex(1);
+      expect((viz as any).activeViz.upcomingJump).toBeNull();
+      viz.setActiveIndex(0);
 
       viz.update(6, false, null);
       viz.setUpcomingJump(10, 2);
@@ -980,9 +1004,15 @@ describe("JukeboxViz", () => {
       const next = (viz as any).activeViz;
       expect(next).not.toBe(active);
       expect(next.upcomingJump).toEqual({ from: 10, to: 2 });
+      const nextDrawEdge = vi.spyOn(next, "drawEdge");
+      next.drawOverlay();
+      expect(nextDrawEdge.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+        [next.overlayCtx, upcoming],
+        [next.overlayCtx, upcoming],
+        [next.overlayCtx, upcoming],
+      ]);
       viz.setUpcomingJump(null, null);
       expect(next.upcomingJump).toBeNull();
-      expect(litEdges().length).toBeGreaterThan(0);
     });
   });
 

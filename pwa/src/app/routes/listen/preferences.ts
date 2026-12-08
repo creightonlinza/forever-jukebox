@@ -15,6 +15,7 @@ const CANONIZER_FINISH_STORAGE_KEY = "fj-canonizer-finish";
 const WUB_MACHINE_LOOP_STORAGE_KEY = "fj-wub-machine-loop";
 const VISUALIZATION_STORAGE_KEY = "fj-viz";
 const ANCHOR_HIGHLIGHT_STORAGE_KEY = "fj-highlight-anchor-branch";
+const UPCOMING_JUMP_HIGHLIGHT_STORAGE_KEY = "fj-highlight-upcoming-jump";
 const BRANCH_STATS_STORAGE_KEY = "fj-branch-stats-enabled";
 const CUSTOM_ANCHOR_STORAGE_KEY = "fj-custom-anchor-enabled";
 
@@ -63,6 +64,11 @@ export function resolveStoredAnchorHighlight(): boolean {
   return stored === "1" || stored === "true";
 }
 
+// On unless turned off.
+export function resolveStoredUpcomingJumpHighlight(): boolean {
+  return safeLocalStorageGet(UPCOMING_JUMP_HIGHLIGHT_STORAGE_KEY) !== "0";
+}
+
 export function resolveStoredBranchStatsEnabled(): boolean {
   const stored = safeLocalStorageGet(BRANCH_STATS_STORAGE_KEY);
   return stored === "1" || stored === "true";
@@ -70,6 +76,10 @@ export function resolveStoredBranchStatsEnabled(): boolean {
 
 export function storeAnchorHighlight(enabled: boolean) {
   safeLocalStorageSet(ANCHOR_HIGHLIGHT_STORAGE_KEY, enabled ? "1" : "0");
+}
+
+export function storeUpcomingJumpHighlight(enabled: boolean) {
+  safeLocalStorageSet(UPCOMING_JUMP_HIGHLIGHT_STORAGE_KEY, enabled ? "1" : "0");
 }
 
 export function storeBranchStatsEnabled(enabled: boolean) {

@@ -309,6 +309,7 @@
     "anyDistance": "Cualquier distancia",
     "percentOfTrack": ">{{percent}}% de la pista",
     "highlightAnchor": "Marcar salto de ancla forzado",
+    "highlightUpcomingJump": "Resaltar el próximo salto",
     "showBranchStats": "Mostrar estadísticas de la rama seleccionada",
     "bringItHome": "Modo Finalizar canción",
     "audioMode": "Modo de audio",

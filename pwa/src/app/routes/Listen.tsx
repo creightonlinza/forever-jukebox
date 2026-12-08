@@ -72,6 +72,7 @@ import {
   resolveStoredBranchStatsEnabled,
   resolveStoredCustomAnchorEnabled,
   resolveStoredFinishOutSong,
+  resolveStoredUpcomingJumpHighlight,
   resolveStoredVisualizationIndex,
   resolveStoredVolume,
   resolveStoredWubMachineLoop,
@@ -79,6 +80,7 @@ import {
   storeBranchStatsEnabled,
   storeCustomAnchorEnabled,
   storeFinishOutSong,
+  storeUpcomingJumpHighlight,
   storeVisualizationIndex,
   storeVolume,
   storeWubMachineLoop,
@@ -210,6 +212,9 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
   const [highlightAnchorBranch, setHighlightAnchorBranch] = React.useState<boolean>(
     () => resolveStoredAnchorHighlight(),
   );
+  const [highlightUpcomingJump, setHighlightUpcomingJump] = React.useState<boolean>(
+    () => resolveStoredUpcomingJumpHighlight(),
+  );
   const [finishOutSong, setFinishOutSong] = React.useState<boolean>(() =>
     resolveStoredFinishOutSong(),
   );
@@ -227,6 +232,7 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
       ) / 10,
     volume: initialVolume,
     highlightAnchorBranch,
+    highlightUpcomingJump,
     justBackwards: DEFAULT_JUKEBOX_CONFIG.justBackwards,
     minLongBranchPercent: 0,
     removeSequentialBranches: DEFAULT_JUKEBOX_CONFIG.removeSequentialBranches,
@@ -269,6 +275,8 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
   // Read by the hotkey handlers, which are registered by an effect that does
   // not re-run when the visualization changes.
   const activeVizIndexRef = React.useRef(activeVizIndex);
+  // Read by the engine update handler, registered once per loaded track.
+  const highlightUpcomingJumpRef = React.useRef(highlightUpcomingJump);
   // Last data pushed to the viz controller; every edge mutation funnels
   // through syncVizDataFromEngine, so this is as fresh as the viz itself.
   const vizDataRef = React.useRef<ReturnType<
@@ -843,6 +851,11 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
           highlightJump && typeof state.lastJumpToIndex === "number"
             ? state.lastJumpToIndex
             : state.currentBeatIndex;
+        const showUpcoming = highlightUpcomingJumpRef.current;
+        vizControllerRef.current?.setUpcomingJump(
+          showUpcoming ? (state.nextJumpFromIndex ?? null) : null,
+          showUpcoming ? (state.nextJumpToIndex ?? null) : null,
+        );
         vizControllerRef.current?.update(jumpTo, highlightJump, jumpFrom);
         if (jumpTo !== state.currentBeatIndex) {
           vizControllerRef.current?.update(state.currentBeatIndex, false, jumpTo);
@@ -877,6 +890,7 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
 
   const syncTuneFormFromEngine = (
     nextHighlightAnchorBranch = highlightAnchorBranch,
+    nextHighlightUpcomingJump = highlightUpcomingJump,
   ): TuneFormState | null => {
     const engine = engineRef.current;
     const player = playerRef.current;
@@ -902,6 +916,7 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
         ) / 10,
       volume: Math.round(player.getVolume() * 100),
       highlightAnchorBranch: nextHighlightAnchorBranch,
+      highlightUpcomingJump: nextHighlightUpcomingJump,
       justBackwards: config.justBackwards,
       minLongBranchPercent: config.justLongBranches
         ? (config.minLongBranchPercent ?? DEFAULT_MIN_LONG_BRANCH_PERCENT)
@@ -1295,6 +1310,8 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
     } else {
       engine.pauseJukebox();
       engine.syncToPlaybackPosition();
+      // The engine drops its prediction on pause and emits state only on tick.
+      vizControllerRef.current?.setUpcomingJump(null, null);
     }
     if (lastPlayStampRef.current !== null) {
       playTimerMsRef.current += performance.now() - lastPlayStampRef.current;
@@ -1574,13 +1591,22 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
     vizControllerRef.current?.setAnchorHighlightEnabled(
       tuneForm.highlightAnchorBranch,
     );
+    setHighlightUpcomingJump(tuneForm.highlightUpcomingJump);
+    storeUpcomingJumpHighlight(tuneForm.highlightUpcomingJump);
+    highlightUpcomingJumpRef.current = tuneForm.highlightUpcomingJump;
+    if (!tuneForm.highlightUpcomingJump) {
+      vizControllerRef.current?.setUpcomingJump(null, null);
+    }
     rebuildGraphAndSyncViz();
     const volume = tuneForm.volume / 100;
     player.setVolume(volume);
     autocanonizerRef.current?.setVolume(volume);
     wubmachineRef.current?.setVolume(volume);
     cowbellOverlayRef.current?.setVolume(volume);
-    syncTuneFormFromEngine(tuneForm.highlightAnchorBranch);
+    syncTuneFormFromEngine(
+      tuneForm.highlightAnchorBranch,
+      tuneForm.highlightUpcomingJump,
+    );
     persistCurrentTuning();
     setIsTuningOpen(false);
   };

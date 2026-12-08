@@ -21,6 +21,7 @@ export type TuneFormState = {
   ramp: number;
   volume: number;
   highlightAnchorBranch: boolean;
+  highlightUpcomingJump: boolean;
   justBackwards: boolean;
   minLongBranchPercent: number;
   removeSequentialBranches: boolean;
@@ -32,7 +33,7 @@ export function formatMinJumpDistance(percent: number, t: TFunction) {
     : t("tuning.percentOfTrack", { percent });
 }
 
-// Volume and anchor highlight are sticky preferences, not resettable tuning.
+// Volume and the highlights are sticky preferences, not resettable tuning.
 export function tuneFormChanged(previous: TuneFormState, next: TuneFormState): boolean {
   return (
     previous.threshold !== next.threshold ||

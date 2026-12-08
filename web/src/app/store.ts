@@ -468,6 +468,7 @@ const createTuningSlice: Slice<
     | "tuningParams"
     | "deletedEdgeIds"
     | "highlightAnchorBranch"
+    | "highlightUpcomingJump"
     | "branchStatsEnabled"
     | "customAnchorEnabled"
   >
@@ -475,6 +476,7 @@ const createTuningSlice: Slice<
   tuningParams: null,
   deletedEdgeIds: [],
   highlightAnchorBranch: false,
+  highlightUpcomingJump: true,
   branchStatsEnabled: false,
   customAnchorEnabled: false,
 });

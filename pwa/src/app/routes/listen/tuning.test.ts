@@ -9,18 +9,20 @@ const FORM: TuneFormState = {
   ramp: 10,
   volume: 50,
   highlightAnchorBranch: false,
+  highlightUpcomingJump: true,
   justBackwards: false,
   minLongBranchPercent: 0,
   removeSequentialBranches: false,
 };
 
 describe("tuneFormChanged", () => {
-  it("ignores volume, anchor highlight, and computed threshold", () => {
+  it("ignores volume, the highlights, and computed threshold", () => {
     expect(
       tuneFormChanged(FORM, {
         ...FORM,
         volume: 80,
         highlightAnchorBranch: true,
+        highlightUpcomingJump: false,
         computedThreshold: 35,
       }),
     ).toBe(false);
