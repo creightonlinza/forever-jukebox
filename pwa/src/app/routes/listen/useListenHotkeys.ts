@@ -1,7 +1,10 @@
 import React from "react";
 import type { TFunction } from "i18next";
 import type { Edge, JukeboxEngine } from "@forever-jukebox/shared";
-import { isEditableTarget } from "@forever-jukebox/shared/ui/editableTarget";
+import {
+  isEditableTarget,
+  watchPointerFocus,
+} from "@forever-jukebox/shared/ui/editableTarget";
 import { formatPlayVelocity } from "./labels";
 import type { PlayMode } from "@forever-jukebox/shared/constants/playback";
 import type { TuningModalTab } from "./types";
@@ -238,11 +241,13 @@ export function useListenHotkeys({
       }
     };
 
+    const stopPointerFocus = watchPointerFocus();
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onHotkeyVisibilityChange);
     return () => {
+      stopPointerFocus();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
