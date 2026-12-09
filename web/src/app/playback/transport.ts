@@ -115,6 +115,8 @@ export function pausePlayback(context: AppContext) {
   } else {
     engine.pauseJukebox();
     engine.syncToPlaybackPosition();
+    // The engine drops its prediction on pause and emits state only on tick.
+    context.jukebox?.setUpcomingJump(null, null);
   }
   const { lastPlayStamp, playTimerMs } = useAppStore.getState();
   if (lastPlayStamp !== null) {

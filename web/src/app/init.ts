@@ -5,7 +5,10 @@ import { AutocanonizerController } from "@forever-jukebox/shared/autocanonizer/A
 import { WubMachineController } from "@forever-jukebox/shared/wubmachine/WubMachineController";
 import { JukeboxController } from "@forever-jukebox/shared/viz/JukeboxController";
 import { applyThemeVariables, resolveStoredTheme } from "./theme";
-import { resolveStoredAnchorHighlight } from "./anchorHighlight";
+import {
+  resolveStoredAnchorHighlight,
+  resolveStoredUpcomingJumpHighlight,
+} from "./anchorHighlight";
 import {
   resolveStoredBranchStatsEnabled,
   resolveStoredCustomAnchorEnabled,
@@ -99,6 +102,7 @@ export function initRuntime(): void {
     favoritesSyncCode: loadFavoritesSyncCode(),
     branchStatsEnabled,
     highlightAnchorBranch,
+    highlightUpcomingJump: resolveStoredUpcomingJumpHighlight(),
     customAnchorEnabled: resolveStoredCustomAnchorEnabled(),
     volumePct,
   });

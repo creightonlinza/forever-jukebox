@@ -309,6 +309,7 @@
     "anyDistance": "Any distance",
     "percentOfTrack": ">{{percent}}% of track",
     "highlightAnchor": "Highlight forced anchor jump",
+    "highlightUpcomingJump": "Highlight the upcoming jump",
     "showBranchStats": "Show selected branch stats",
     "bringItHome": "Bring It Home mode",
     "audioMode": "Audio Mode",

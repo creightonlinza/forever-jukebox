@@ -75,6 +75,7 @@ type MockJukeboxControllerInstance = {
   setSelectedEdge: ReturnType<typeof vi.fn>;
   setSelectedEdgeActive: ReturnType<typeof vi.fn>;
   update: ReturnType<typeof vi.fn>;
+  setUpcomingJump: ReturnType<typeof vi.fn>;
   refresh: ReturnType<typeof vi.fn>;
   setAnchorEdit: ReturnType<typeof vi.fn>;
   setOnAnchorEditCommit: ReturnType<typeof vi.fn>;
@@ -437,6 +438,7 @@ vi.mock("@forever-jukebox/shared/viz/JukeboxController", () => ({
     setActiveIndex = vi.fn((_index: number) => undefined);
     setVisible = vi.fn((_visible: boolean) => undefined);
     setAnchorHighlightEnabled = vi.fn((_enabled: boolean) => undefined);
+    setUpcomingJump = vi.fn((_from: number | null, _to: number | null) => undefined);
     resizeActive = vi.fn();
     refresh = vi.fn();
     reset = vi.fn();
@@ -702,6 +704,17 @@ function holdNextAnalysis(): () => void {
 async function openTuningModal(container: ParentNode) {
   const tuningButton = getRequired<HTMLButtonElement>(container, "#tuning");
   await click(tuningButton);
+}
+
+function getUpcomingJumpCheckbox(container: ParentNode): HTMLInputElement {
+  const label = Array.from(container.querySelectorAll("label")).find(
+    (node) => node.textContent === "Highlight the upcoming jump",
+  );
+  const input = label?.querySelector<HTMLInputElement>("input[type=checkbox]");
+  if (!input) {
+    throw new Error("Upcoming jump checkbox not found");
+  }
+  return input;
 }
 
 async function switchToExtrasTab(container: ParentNode) {
@@ -1507,6 +1520,112 @@ describe("Listen route behavior", () => {
     expect(jukebox?.update).toHaveBeenCalledTimes(1);
     expect(jukebox?.update.mock.calls[0]?.[0]).toBe(2);
     expect(jukebox?.update.mock.calls[0]?.[1]).toBe(false);
+    rendered.unmount();
+  });
+
+  it("forwards the upcoming jump to the visualization by default", async () => {
+    const rendered = renderListen();
+    await settleEffects();
+    const engine = engineInstances[0];
+    const jukebox = jukeboxControllerInstances[0];
+
+    await act(async () => {
+      engine?.emitUpdate({
+        beatsPlayed: 3,
+        currentBeatIndex: 2,
+        lastJumped: false,
+        lastJumpFromIndex: null,
+        lastJumpToIndex: null,
+        nextJumpFromIndex: 5,
+        nextJumpToIndex: 1,
+      });
+    });
+
+    expect(jukebox?.setUpcomingJump).toHaveBeenLastCalledWith(5, 1);
+    await openTuningModal(rendered.container);
+    expect(getUpcomingJumpCheckbox(rendered.container).checked).toBe(true);
+    rendered.unmount();
+  });
+
+  it("passes no upcoming jump when the stored preference is off", async () => {
+    window.localStorage.setItem("fj-highlight-upcoming-jump", "0");
+    const rendered = renderListen();
+    await settleEffects();
+    const engine = engineInstances[0];
+    const jukebox = jukeboxControllerInstances[0];
+
+    await act(async () => {
+      engine?.emitUpdate({
+        beatsPlayed: 3,
+        currentBeatIndex: 2,
+        lastJumped: false,
+        lastJumpFromIndex: null,
+        lastJumpToIndex: null,
+        nextJumpFromIndex: 5,
+        nextJumpToIndex: 1,
+      });
+    });
+
+    expect(jukebox?.setUpcomingJump).toHaveBeenLastCalledWith(null, null);
+    await openTuningModal(rendered.container);
+    expect(getUpcomingJumpCheckbox(rendered.container).checked).toBe(false);
+    rendered.unmount();
+  });
+
+  it("clears the upcoming jump at once when the highlight is turned off", async () => {
+    const rendered = renderListen();
+    await settleEffects();
+    const engine = engineInstances[0];
+    const jukebox = jukeboxControllerInstances[0];
+    const emitNextJump = async () => {
+      await act(async () => {
+        engine?.emitUpdate({
+          beatsPlayed: 3,
+          currentBeatIndex: 2,
+          lastJumped: false,
+          lastJumpFromIndex: null,
+          lastJumpToIndex: null,
+          nextJumpFromIndex: 5,
+          nextJumpToIndex: 1,
+        });
+      });
+    };
+    await emitNextJump();
+    expect(jukebox?.setUpcomingJump).toHaveBeenLastCalledWith(5, 1);
+
+    await openTuningModal(rendered.container);
+    await click(getUpcomingJumpCheckbox(rendered.container));
+    jukebox?.setUpcomingJump.mockClear();
+    await click(
+      getRequired<HTMLButtonElement>(
+        rendered.container,
+        ".tuning-footer .tab-btn:last-child",
+      ),
+    );
+
+    expect(jukebox?.setUpcomingJump).toHaveBeenCalledWith(null, null);
+    expect(window.localStorage.getItem("fj-highlight-upcoming-jump")).toBe("0");
+    await emitNextJump();
+    expect(jukebox?.setUpcomingJump).toHaveBeenLastCalledWith(null, null);
+    expect(jukebox?.setUpcomingJump).not.toHaveBeenCalledWith(5, 1);
+    await openTuningModal(rendered.container);
+    expect(getUpcomingJumpCheckbox(rendered.container).checked).toBe(false);
+    rendered.unmount();
+  });
+
+  it("clears the upcoming jump on pause", async () => {
+    const rendered = renderListen();
+    await settleEffects();
+    const jukebox = jukeboxControllerInstances[0];
+    const playButton = getRequired<HTMLButtonElement>(rendered.container, "#viz-play");
+    await click(playButton);
+    expect(playButton.getAttribute("aria-label")).toBe("Pause");
+    jukebox?.setUpcomingJump.mockClear();
+
+    await click(playButton);
+
+    expect(engineInstances[0]?.pauseJukebox).toHaveBeenCalledTimes(1);
+    expect(jukebox?.setUpcomingJump).toHaveBeenCalledWith(null, null);
     rendered.unmount();
   });
 

@@ -286,6 +286,11 @@ export function initializePlayback(): void {
           highlightJump && typeof engineState.lastJumpToIndex === "number"
             ? engineState.lastJumpToIndex
             : engineState.currentBeatIndex;
+        const showUpcoming = useAppStore.getState().highlightUpcomingJump;
+        jukebox.setUpcomingJump(
+          showUpcoming ? (engineState.nextJumpFromIndex ?? null) : null,
+          showUpcoming ? (engineState.nextJumpToIndex ?? null) : null,
+        );
         jukebox.update(jumpTo, highlightJump, jumpFrom);
         if (jumpTo !== engineState.currentBeatIndex) {
           jukebox.update(engineState.currentBeatIndex, false, jumpTo);

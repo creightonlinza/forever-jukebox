@@ -65,6 +65,7 @@ export type AppState = {
   tuningParams: string | null;
   deletedEdgeIds: number[];
   highlightAnchorBranch: boolean;
+  highlightUpcomingJump: boolean;
   customAnchorEnabled: boolean;
 };
 

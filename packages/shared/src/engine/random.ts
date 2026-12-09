@@ -18,3 +18,20 @@ export function createRng(mode: RandomMode, seed?: number): () => number {
     return (((x ^ (x >>> 14)) >>> 0) % (MASK_32 + 1)) / UINT32_RANGE;
   };
 }
+
+// Lets callers read upcoming draws without consuming them; next() yields the wrapped sequence unchanged.
+export function createPeekableRng(rng: () => number): {
+  next: () => number;
+  peek: (offset: number) => number;
+} {
+  const buffer: number[] = [];
+  return {
+    next: () => (buffer.length > 0 ? (buffer.shift() as number) : rng()),
+    peek: (offset: number) => {
+      while (buffer.length <= offset) {
+        buffer.push(rng());
+      }
+      return buffer[offset];
+    },
+  };
+}
