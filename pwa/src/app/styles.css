@@ -7,7 +7,8 @@
 }
 
 /* Material Symbols Outlined subset (opsz,wght,FILL,GRAD@20..30,300..350,0..1,0)
-   holding only the SymbolIcon names; re-download from Google Fonts with icon_names= when adding one. */
+   holding the SymbolIcon names plus equalizer for the shared SpectrumToggle;
+   re-download from Google Fonts with icon_names= when adding one. */
 @font-face {
   font-family: "Material Symbols Outlined";
   src: url("./material-symbols-outlined.woff2") format("woff2");

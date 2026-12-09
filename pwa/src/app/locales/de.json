@@ -59,6 +59,7 @@
     "separate": "Trenne Gesang"
   },
   "listen": {
+    "spectrumBars": "Spektrumbalken",
     "noFile": "Keine Datei ausgewählt.",
     "goBack": "Zurück",
     "bringingHome": "Spielt zu Ende",

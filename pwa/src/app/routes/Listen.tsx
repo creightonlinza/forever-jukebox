@@ -20,6 +20,7 @@ import {
   type JukeboxAudioMode,
 } from "@forever-jukebox/shared/audio/BufferedAudioPlayer";
 import { CowbellOverlayService } from "@forever-jukebox/shared/audio/CowbellOverlayService";
+import { SpectrumStrip, SpectrumToggle } from "@forever-jukebox/shared/ui/SpectrumStrip";
 import {
   DEFAULT_AUDIO_MODE_INTENSITY,
   audioModeChangeAffectsPlayback,
@@ -72,6 +73,7 @@ import {
   resolveStoredBranchStatsEnabled,
   resolveStoredCustomAnchorEnabled,
   resolveStoredFinishOutSong,
+  resolveStoredSpectrumEnabled,
   resolveStoredVisualizationIndex,
   resolveStoredVolume,
   resolveStoredWubMachineLoop,
@@ -79,6 +81,7 @@ import {
   storeBranchStatsEnabled,
   storeCustomAnchorEnabled,
   storeFinishOutSong,
+  storeSpectrumEnabled,
   storeVisualizationIndex,
   storeVolume,
   storeWubMachineLoop,
@@ -178,6 +181,9 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
   const [bringItHomeMode, setBringItHomeMode] = React.useState(false);
   const [branchStatsEnabled, setBranchStatsEnabled] = React.useState<boolean>(
     () => resolveStoredBranchStatsEnabled(),
+  );
+  const [spectrumEnabled, setSpectrumEnabled] = React.useState<boolean>(() =>
+    resolveStoredSpectrumEnabled(),
   );
   const [customAnchorEnabled, setCustomAnchorEnabled] = React.useState<boolean>(
     () => resolveStoredCustomAnchorEnabled(),
@@ -1806,6 +1812,10 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
       setIsListenLoading(false);
     };
   }, [isAnalyzing, analysisShown, setIsListenLoading]);
+  const getSpectrumAudioContext = React.useCallback(
+    () => playerRef.current?.getContext() ?? null,
+    [],
+  );
   const showPlaybackUi =
     !loading.shown &&
     Boolean(analysis) &&
@@ -1950,6 +1960,18 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
                   />
                 ) : null
               }
+              vizAction={
+                playMode === "jukebox" ? (
+                  <SpectrumToggle
+                    pressed={spectrumEnabled}
+                    label={t("listen.spectrumBars")}
+                    onToggle={() => {
+                      storeSpectrumEnabled(!spectrumEnabled);
+                      setSpectrumEnabled(!spectrumEnabled);
+                    }}
+                  />
+                ) : null
+              }
             />
           )}
           {forceBranchActive || freezeBeatActive ? (
@@ -1969,6 +1991,12 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
           <div id="viz-layer" className="viz-layer" ref={vizLayerRef} />
           <div id="canonizer-layer" className="canonizer-layer" ref={canonizerLayerRef} />
           <div id="wubmachine-layer" className="wubmachine-layer" ref={wubMachineLayerRef} />
+          <SpectrumStrip
+            active={isActive && spectrumEnabled && showPlaybackUi && playMode === "jukebox"}
+            theme={theme}
+            playing={isRunning}
+            getAudioContext={getSpectrumAudioContext}
+          />
           <div className="viz-bottom" id="viz-stats">
             <div className="viz-bottom-left">
               <button

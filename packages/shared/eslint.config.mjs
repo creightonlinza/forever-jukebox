@@ -1,5 +1,6 @@
 import js from "@eslint/js";
 import globals from "globals";
+import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 const vitestGlobals = {
@@ -39,6 +40,16 @@ export default tseslint.config(
       ],
       "@typescript-eslint/no-unsafe-function-type": "off",
       "prefer-const": "off",
+    },
+  },
+  {
+    files: ["**/*.tsx"],
+    plugins: {
+      "react-hooks": reactHooks,
+    },
+    rules: {
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "error",
     },
   },
   {

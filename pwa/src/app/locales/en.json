@@ -59,6 +59,7 @@
     "separate": "Separating vocals"
   },
   "listen": {
+    "spectrumBars": "Spectrum bars",
     "noFile": "No file selected.",
     "goBack": "Go back",
     "bringingHome": "Bringing it on home",

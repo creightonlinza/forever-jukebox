@@ -2342,19 +2342,6 @@ body.playlist-add-enabled .favorite-row:focus-within .playlist-add-button {
 #jukebox-viz {
   display: flex;
   flex-direction: column;
-  isolation: isolate;
-}
-
-/* Spectrum strip behind the bottom of the viz layer; the negative margin keeps the layer height. */
-#jukebox-viz .audio-visualizer {
-  --audio-visualizer-height: min(140px, 14vh);
-  position: relative;
-  inset: auto;
-  flex: none;
-  height: var(--audio-visualizer-height);
-  margin-top: calc(-1 * var(--audio-visualizer-height));
-  pointer-events: none;
-  z-index: -1;
 }
 
 #viz-panel:fullscreen {
@@ -2699,43 +2686,6 @@ body.playlist-add-enabled .favorite-row:focus-within .playlist-add-button {
   font-size: 17px;
   color: var(--muted);
   pointer-events: none;
-}
-
-.spectrum-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 3px;
-  border: 1px solid var(--border-control);
-  border-radius: 8px;
-  background: var(--surface-panel);
-  color: var(--muted);
-}
-
-.spectrum-toggle[aria-pressed="true"] {
-  color: var(--text);
-}
-
-.spectrum-toggle:disabled {
-  opacity: 0.55;
-}
-
-.spectrum-toggle .spectrum-icon {
-  font-variation-settings:
-    "FILL" 0,
-    "wght" 300,
-    "GRAD" 0,
-    "opsz" 20;
-  font-size: 20px;
-  line-height: 1;
-}
-
-.spectrum-toggle[aria-pressed="true"] .spectrum-icon {
-  font-variation-settings:
-    "FILL" 1,
-    "wght" 300,
-    "GRAD" 0,
-    "opsz" 20;
 }
 
 .volume-control-panel,

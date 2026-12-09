@@ -15,6 +15,7 @@ export function VizTop({
   loopTrack,
   onLoopTrackChange,
   action,
+  vizAction,
 }: {
   playMode: PlayMode;
   onPlayModeChange: (mode: PlayMode) => void;
@@ -27,6 +28,8 @@ export function VizTop({
   onLoopTrackChange: (checked: boolean) => void;
   // Shown after the play-mode select, such as the custom anchor button.
   action?: ReactNode;
+  // Shown after the visualization select, such as the spectrum toggle.
+  vizAction?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -72,6 +75,7 @@ export function VizTop({
             <SymbolIcon className="viz-select-arrow" name="arrow_drop_down" />
           </span>
         </label>
+        {vizAction}
       </div>
       <label className="canonizer-finish">
         <input
