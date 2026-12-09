@@ -28,6 +28,7 @@ const h = vi.hoisted(() => ({
   fetchTrendingSongs: vi.fn(async () => []),
   fetchRecentSongs: vi.fn(async () => []),
   getCachedAudioBytes: vi.fn(async () => 0),
+  setPlayMode: vi.fn(),
 }));
 
 vi.mock("../runtime", () => ({
@@ -54,6 +55,7 @@ vi.mock("../playback-ui", () => ({
   handleKeydown: vi.fn(),
   handleKeyup: vi.fn(),
   handleWindowBlur: vi.fn(),
+  setPlayMode: h.setPlayMode,
 }));
 
 vi.mock("../api", () => ({
@@ -184,6 +186,31 @@ describe("AppRoot tab lifecycle", () => {
       Reflect.deleteProperty(document, "hidden");
     }
     expect(handleWindowBlur).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches play mode from the header on any tab", async () => {
+    renderApp("/");
+    const select = document.querySelector<HTMLSelectElement>(
+      ".hero #play-mode-select",
+    )!;
+    expect(select.value).toBe(useAppStore.getState().playMode);
+    await userEvent.selectOptions(select, "autocanonizer");
+    expect(h.setPlayMode).toHaveBeenCalledWith("autocanonizer");
+  });
+
+  it("locks the header mode select while an audio mode prepares", () => {
+    renderApp("/");
+    const select = document.querySelector<HTMLSelectElement>(
+      ".hero #play-mode-select",
+    )!;
+    expect(select.disabled).toBe(false);
+    act(() => {
+      useAppStore.setState({ audioModePreparing: true });
+    });
+    expect(select.disabled).toBe(true);
+    act(() => {
+      useAppStore.setState({ audioModePreparing: false });
+    });
   });
 
   it("opens global settings from the header gear", async () => {

@@ -1,4 +1,6 @@
+import { PlayModeSelect } from "@forever-jukebox/shared/ui/PlayModeSelect";
 import { SocialLinks } from "@forever-jukebox/shared/ui/SocialLinks";
+import { setPlayMode } from "../playback-ui";
 import { useAppStore } from "../store";
 import { TabBar } from "./TabBar";
 import { useTranslation } from "react-i18next";
@@ -45,6 +47,8 @@ export function HeroSocials({ className = "hero-socials" }: { className?: string
 export function Hero() {
   const { t } = useTranslation();
   const goHome = useAppStore((s) => s.goHome);
+  const playMode = useAppStore((s) => s.playMode);
+  const modeLocked = useAppStore((s) => s.audioModePreparing || s.loadingShown);
   return (
     <header className="hero">
       <div className="hero-actions">
@@ -52,17 +56,30 @@ export function Hero() {
         <SettingsButton className="settings-button settings-button-hero" />
       </div>
       <div className="hero-main">
-        <button
-          id="hero-title-home"
-          className="hero-title"
-          type="button"
-          aria-label={t("navigation.goToTopTracks")}
-          onClick={() => goHome()}
-        >
-          <h1 className="hero-title-neon">
-            FOREVER <span className="hero-title-jukebox">JUKEBOX</span>
-          </h1>
-        </button>
+        <div className="hero-title-group">
+          <button
+            id="hero-title-home"
+            className="hero-title"
+            type="button"
+            aria-label={t("navigation.goToTopTracks")}
+            onClick={() => goHome()}
+          >
+            <h1 className="hero-title-neon">
+              FOREVER <span className="hero-title-jukebox">JUKEBOX</span>
+            </h1>
+          </button>
+          <PlayModeSelect
+            value={playMode}
+            onChange={setPlayMode}
+            disabled={modeLocked}
+            labels={{
+              mode: t("playback.mode"),
+              autocanonizer: t("playback.autocanonizer"),
+              jukebox: t("playback.jukebox"),
+              wubMachine: t("playback.wubMachine"),
+            }}
+          />
+        </div>
         <TabBar />
       </div>
     </header>

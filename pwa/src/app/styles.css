@@ -336,6 +336,10 @@ button,
   }
 }
 
+.hero-mode-slot {
+  margin-top: 6px;
+}
+
 .hero-subtitle {
   color: var(--muted);
   font-size: 12px;
@@ -595,7 +599,7 @@ button,
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 0;
+  padding: 0 0 16px;
   gap: 8px;
   flex-wrap: nowrap;
 }
@@ -856,10 +860,12 @@ button,
   cursor: pointer;
 }
 
+/* Floor at the viz-select box height, so the row keeps one height in every mode. */
 .viz-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  min-height: 24px;
   margin: 12px 12px 0;
 }
 

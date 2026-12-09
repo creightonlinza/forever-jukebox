@@ -563,14 +563,19 @@ type RenderedListen = {
 
 function renderListen(): RenderedListen {
   const container = document.createElement("div");
+  const rootElement = document.createElement("div");
+  // Stands in for the app header slot that receives the play-mode select.
+  const modeSlot = document.createElement("div");
+  modeSlot.className = "hero-mode-slot";
+  container.append(modeSlot, rootElement);
   document.body.appendChild(container);
-  const root: Root = createRoot(container);
+  const root: Root = createRoot(rootElement);
   act(() => {
     root.render(
       <MemoryRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
-        <Listen />
+        <Listen modeSlot={modeSlot} />
       </MemoryRouter>
     );
   });
@@ -582,7 +587,7 @@ function renderListen(): RenderedListen {
           <MemoryRouter
             future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
           >
-            <Listen isActive={isActive} />
+            <Listen isActive={isActive} modeSlot={modeSlot} />
           </MemoryRouter>
         );
       });
@@ -851,8 +856,9 @@ describe("Listen route behavior", () => {
 
     const modeSelect = getRequired<HTMLSelectElement>(
       rendered.container,
-      "#play-mode-select"
+      ".hero-mode-slot #play-mode-select"
     );
+    expect(rendered.container.querySelector("#viz-panel #play-mode-select")).toBeNull();
     const tuningButton = getRequired<HTMLButtonElement>(
       rendered.container,
       "#tuning"

@@ -6,7 +6,6 @@ import type { PlayMode } from "@forever-jukebox/shared/constants/playback";
 
 export function VizTop({
   playMode,
-  onPlayModeChange,
   activeVizIndex,
   vizCount,
   onActiveVizChange,
@@ -18,7 +17,6 @@ export function VizTop({
   vizAction,
 }: {
   playMode: PlayMode;
-  onPlayModeChange: (mode: PlayMode) => void;
   activeVizIndex: number;
   vizCount: number;
   onActiveVizChange: (index: number) => void;
@@ -26,7 +24,7 @@ export function VizTop({
   onFinishOutSongChange: (checked: boolean) => void;
   loopTrack: boolean;
   onLoopTrackChange: (checked: boolean) => void;
-  // Shown after the play-mode select, such as the custom anchor button.
+  // Shown at the start of the bar, such as the custom anchor button.
   action?: ReactNode;
   // Shown after the visualization select, such as the spectrum toggle.
   vizAction?: ReactNode;
@@ -35,24 +33,6 @@ export function VizTop({
   return (
     <div className="viz-top">
       <div className="viz-actions">
-        <label className="viz-select-group" htmlFor="play-mode-select">
-          <span className="viz-select-wrap">
-            <select
-              id="play-mode-select"
-              className="viz-select"
-              aria-label={t("listen.mode")}
-              value={playMode}
-              onChange={(event) =>
-                onPlayModeChange(event.target.value as PlayMode)
-              }
-            >
-              <option value="autocanonizer">{t("listen.autocanonizer")}</option>
-              <option value="jukebox">{t("listen.jukebox")}</option>
-              <option value="wubmachine">{t("listen.wubMachine")}</option>
-            </select>
-            <SymbolIcon className="viz-select-arrow" name="arrow_drop_down" />
-          </span>
-        </label>
         {action}
       </div>
       <div className="viz-controls">

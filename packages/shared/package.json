@@ -15,6 +15,7 @@
     "./ui/toastQueue": "./src/ui/toastQueue.ts",
     "./ui/CustomAnchorEditor": "./src/ui/CustomAnchorEditor.tsx",
     "./ui/SpectrumStrip": "./src/ui/SpectrumStrip.tsx",
+    "./ui/PlayModeSelect": "./src/ui/PlayModeSelect.tsx",
     "./ui/SocialLinks": "./src/ui/SocialLinks.tsx",
     "./ui/LoadingProgress": "./src/ui/LoadingProgress.tsx",
     "./ui/jobProgress": "./src/ui/jobProgress.ts",

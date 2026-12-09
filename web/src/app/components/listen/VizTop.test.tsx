@@ -8,7 +8,6 @@ import { VizTop } from "./VizTop";
 const h = vi.hoisted(() => ({
   setActiveVisualization: vi.fn(),
   setCanonizerFinish: vi.fn(),
-  setPlayMode: vi.fn(),
   trackEvent: vi.fn(),
   getCount: vi.fn(() => 6),
 }));
@@ -17,7 +16,6 @@ vi.mock("../../playback-ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../playback-ui")>()),
   setActiveVisualization: h.setActiveVisualization,
   setCanonizerFinish: h.setCanonizerFinish,
-  setPlayMode: h.setPlayMode,
 }));
 vi.mock("../../analytics", () => ({
   trackEvent: h.trackEvent,

@@ -1,5 +1,6 @@
 import React from "react";
 import "@/app/i18n";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { AnalysisWorkerClient } from "@/core/infrastructure/analysis/AnalysisWorkerClient";
 import { AudioDecoder } from "@/core/infrastructure/audio/AudioDecoder";
@@ -20,6 +21,7 @@ import {
   type JukeboxAudioMode,
 } from "@forever-jukebox/shared/audio/BufferedAudioPlayer";
 import { CowbellOverlayService } from "@forever-jukebox/shared/audio/CowbellOverlayService";
+import { PlayModeSelect } from "@forever-jukebox/shared/ui/PlayModeSelect";
 import { SpectrumStrip, SpectrumToggle } from "@forever-jukebox/shared/ui/SpectrumStrip";
 import {
   DEFAULT_AUDIO_MODE_INTENSITY,
@@ -135,7 +137,13 @@ const VIZ_CLASS_NAMES: Record<PlayMode, string> = {
   wubmachine: "is-wubmachine",
 };
 
-export function Listen({ isActive = true }: { isActive?: boolean }) {
+export function Listen({
+  isActive = true,
+  modeSlot = null,
+}: {
+  isActive?: boolean;
+  modeSlot?: HTMLElement | null;
+}) {
   const { t } = useTranslation();
   const {
     file,
@@ -1881,9 +1889,27 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
   const playTitleRef = useMarquee(displayTitle);
   const vizTitleRef = useMarquee(displayTitle);
 
+  const modeSelect = modeSlot
+    ? createPortal(
+        <PlayModeSelect
+          value={playMode}
+          onChange={onSetPlayMode}
+          disabled={preparingMode !== null || Boolean(loading.shown) || isAnalyzing}
+          labels={{
+            mode: t("listen.mode"),
+            autocanonizer: t("listen.autocanonizer"),
+            jukebox: t("listen.jukebox"),
+            wubMachine: t("listen.wubMachine"),
+          }}
+        />,
+        modeSlot,
+      )
+    : null;
+
   if (!file) {
     return (
       <>
+        {modeSelect}
         <section className="panel panel--center">
           <p>{t("listen.noFile")}</p>
           <Link className="tab-btn" to="/">{t("listen.goBack")}</Link>
@@ -1895,6 +1921,7 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
 
   return (
     <>
+      {modeSelect}
       <section className="listen-page">
       <StatusPanel
         shown={loading.shown}
@@ -1943,7 +1970,6 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
           ) : (
             <VizTop
               playMode={playMode}
-              onPlayModeChange={onSetPlayMode}
               activeVizIndex={activeVizIndex}
               vizCount={vizCount}
               onActiveVizChange={onSetActiveViz}
