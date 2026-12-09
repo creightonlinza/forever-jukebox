@@ -15,6 +15,7 @@ import {
   handleAnchorEditCommit,
 } from "./playback/custom-anchor";
 import { resolveStoredVolumePct } from "./volume";
+import { resolveStoredAudioVisualizerEnabled } from "./audio-visualizer-settings";
 import {
   setAnalysisStatus,
   setLoadingStep,
@@ -101,6 +102,7 @@ export function initRuntime(): void {
     highlightAnchorBranch,
     customAnchorEnabled: resolveStoredCustomAnchorEnabled(),
     volumePct,
+    audioVisualizerEnabled: resolveStoredAudioVisualizerEnabled(),
   });
   // Controllers need their DOM nodes, which exist only after <VizContainer>
   // renders; attachViz (below) constructs them and fills these slots before

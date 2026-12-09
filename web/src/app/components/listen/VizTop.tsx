@@ -16,6 +16,7 @@ import {
 } from "../../playback-ui";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { AudioVisualizerToggle } from "./AudioVisualizerToggle";
 import { CustomAnchorButton, CustomAnchorToolbar } from "./CustomAnchorEditor";
 
 function getVisualizationLabel(index: number, t: TFunction) {
@@ -126,6 +127,7 @@ export function VizTop() {
             </span>
           </span>
         </label>
+        <AudioVisualizerToggle disabled={vizSelectDisabled} />
       </div>
       <label className="canonizer-finish">
         <input

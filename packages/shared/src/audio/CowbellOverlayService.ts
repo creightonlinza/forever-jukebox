@@ -1,5 +1,6 @@
 import type { QuantumBase } from "../engine/types";
 import { clampVolume } from "./volume";
+import { registerAnalysisSource } from "./analysisTap";
 
 const SOUND_URLS = import.meta.glob("./cowbell/sounds/*.wav", {
   eager: true,
@@ -68,6 +69,7 @@ export class CowbellOverlayService {
   private readonly random: () => number;
   private readonly getPlaybackRate: () => number;
   private readonly masterGain: GainNode;
+  private readonly unregisterAnalysis: () => void;
   private cowbellBuffers: AudioBuffer[] = [];
   private walkenBuffers: AudioBuffer[] = [];
   private trillBuffers: AudioBuffer[] = [];
@@ -91,6 +93,7 @@ export class CowbellOverlayService {
     this.masterGain = this.context.createGain();
     this.updateMasterGain();
     this.masterGain.connect(options.destination ?? this.context.destination);
+    this.unregisterAnalysis = registerAnalysisSource(this.context, this.masterGain);
   }
 
   enable() {
@@ -184,6 +187,7 @@ export class CowbellOverlayService {
     this.walkenBuffers = [];
     this.trillBuffers = [];
     this.loadPromise = null;
+    this.unregisterAnalysis();
     try {
       this.masterGain.disconnect();
     } catch {

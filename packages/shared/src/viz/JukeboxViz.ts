@@ -1525,6 +1525,26 @@ function createGalaxyPositioner(): Positioner {
   };
 }
 
+function createSpiralPositioner(): Positioner {
+  return (data: VisualizationData, width: number, height: number) => {
+    const count = data.beats.length;
+    const cx = width / 2;
+    const cy = height / 2;
+    const maxRadius = Math.min(width, height) * 0.42;
+    const minRadius = Math.min(width, height) * 0.08;
+    const turns = 3;
+    return Array.from({ length: count }, (_, i) => {
+      const t = i / count;
+      const angle = t * Math.PI * 2 * turns - Math.PI / 2;
+      const radius = minRadius + (maxRadius - minRadius) * t;
+      return {
+        x: cx + Math.cos(angle) * radius,
+        y: cy + Math.sin(angle) * radius,
+      };
+    });
+  };
+}
+
 function getDefaultVisualizationDefinitions(): VisualizationDefinition[] {
   return [
     {
@@ -1542,6 +1562,7 @@ function getDefaultVisualizationDefinitions(): VisualizationDefinition[] {
     { positioner: createGridPositioner() },
     { positioner: createInfinitePositioner() },
     { positioner: createWavePositioner() },
+    { positioner: createSpiralPositioner() },
   ];
 }
 

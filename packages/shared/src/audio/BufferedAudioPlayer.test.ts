@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acquireAnalyser } from "./analysisTap";
 import { BufferedAudioPlayer } from "./BufferedAudioPlayer";
 
 class MockGainNode {
@@ -623,6 +624,26 @@ describe("BufferedAudioPlayer", () => {
     player.setJukeboxAudioMode("off");
     expect(masterGain?.connect).toHaveBeenCalledWith(context.destination);
     expect(masterGain?.connect).not.toHaveBeenCalledWith(limiter);
+  });
+
+  it("feeds the analysis tap without changing the output route", () => {
+    const analyser = { fftSize: 0, connect: vi.fn(), disconnect: vi.fn() };
+    const context = Object.assign(new MockAudioContext(), { createAnalyser: () => analyser });
+    const player = new BufferedAudioPlayer(context as unknown as AudioContext);
+    const limiter = context.createdCompressors[0];
+    const masterGain = context.createdGains[0];
+
+    const lease = acquireAnalyser(context as unknown as AudioContext);
+    expect(masterGain?.connect).toHaveBeenCalledWith(analyser);
+    // a full reroute through the limiter keeps the tap attached
+    masterGain?.connect.mockClear();
+    player.setJukeboxAudioMode("daycore");
+    expect(masterGain?.connect).toHaveBeenCalledWith(limiter);
+    expect(masterGain?.connect).toHaveBeenCalledWith(analyser);
+    // release detaches the analyser only
+    lease?.release();
+    expect(masterGain?.disconnect).toHaveBeenLastCalledWith(analyser);
+    expect(analyser.connect).not.toHaveBeenCalled();
   });
 
   it("keeps cowbell mode off the limiter", () => {

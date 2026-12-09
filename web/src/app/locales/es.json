@@ -330,6 +330,9 @@
     "cachedCleared": "Audio en caché borrado.",
     "cachedClearFailed": "No se pudo borrar el audio en caché."
   },
+  "audioVisualizer": {
+    "bars": "Barras de espectro"
+  },
   "feedback": {
     "title": "Comentarios y errores",
     "description": "Cuéntanos qué falla, qué resulta confuso o qué te gustaría ver. La versión de la app, los datos del navegador y un enlace a la pista actual se incluyen automáticamente.",
