@@ -6,16 +6,15 @@ import {
 } from "../../constants";
 import { trackEvent } from "../../analytics";
 import { getAppContext } from "../../runtime";
-import type { PlayMode } from "@forever-jukebox/shared/constants/playback";
 import { useAppStore } from "../../store";
 import {
   setActiveVisualization,
   setCanonizerFinish,
-  setPlayMode,
   setWubMachineLoop,
 } from "../../playback-ui";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { AudioVisualizerToggle } from "./AudioVisualizerToggle";
 import { CustomAnchorButton, CustomAnchorToolbar } from "./CustomAnchorEditor";
 
 function getVisualizationLabel(index: number, t: TFunction) {
@@ -32,7 +31,7 @@ function getVisualizationSelectEntries(count: number, t: TFunction) {
   );
 }
 
-// The viz-top controls: play-mode select, visualization select, the
+// The viz-top controls: custom anchor button, visualization select, the
 // autocanonizer finish-out checkbox and the Wub Machine loop checkbox. Rendered into the .viz-top container.
 // The custom anchor toolbar replaces them while it is open.
 export function VizTop() {
@@ -68,27 +67,6 @@ export function VizTop() {
   return (
     <>
       <div className="viz-actions">
-        <label className="viz-select-group" htmlFor="play-mode-select">
-          <span className="viz-select-wrap">
-            <select
-              id="play-mode-select"
-              className="viz-select"
-              aria-label={t("playback.mode")}
-              value={playMode}
-              onChange={(event) => setPlayMode(event.target.value as PlayMode)}
-            >
-              <option value="autocanonizer">{t("playback.autocanonizer")}</option>
-              <option value="jukebox">{t("playback.jukebox")}</option>
-              <option value="wubmachine">{t("playback.wubMachine")}</option>
-            </select>
-            <span
-              className="material-symbols-outlined viz-select-arrow"
-              aria-hidden="true"
-            >
-              arrow_drop_down
-            </span>
-          </span>
-        </label>
         <CustomAnchorButton />
       </div>
       <div className="viz-controls">
@@ -126,6 +104,7 @@ export function VizTop() {
             </span>
           </span>
         </label>
+        <AudioVisualizerToggle disabled={vizSelectDisabled} />
       </div>
       <label className="canonizer-finish">
         <input

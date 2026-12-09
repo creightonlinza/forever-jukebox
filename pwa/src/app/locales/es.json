@@ -59,6 +59,7 @@
     "separate": "Separando voces"
   },
   "listen": {
+    "spectrumBars": "Barras de espectro",
     "noFile": "No se ha seleccionado ningún archivo.",
     "goBack": "Volver",
     "bringingHome": "Buscando el final de la canción...",

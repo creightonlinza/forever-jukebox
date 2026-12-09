@@ -1,5 +1,6 @@
 import React from "react";
 import "@/app/i18n";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { AnalysisWorkerClient } from "@/core/infrastructure/analysis/AnalysisWorkerClient";
 import { AudioDecoder } from "@/core/infrastructure/audio/AudioDecoder";
@@ -20,6 +21,8 @@ import {
   type JukeboxAudioMode,
 } from "@forever-jukebox/shared/audio/BufferedAudioPlayer";
 import { CowbellOverlayService } from "@forever-jukebox/shared/audio/CowbellOverlayService";
+import { PlayModeSelect } from "@forever-jukebox/shared/ui/PlayModeSelect";
+import { SpectrumStrip, SpectrumToggle } from "@forever-jukebox/shared/ui/SpectrumStrip";
 import {
   DEFAULT_AUDIO_MODE_INTENSITY,
   audioModeChangeAffectsPlayback,
@@ -72,6 +75,7 @@ import {
   resolveStoredBranchStatsEnabled,
   resolveStoredCustomAnchorEnabled,
   resolveStoredFinishOutSong,
+  resolveStoredSpectrumEnabled,
   resolveStoredUpcomingJumpHighlight,
   resolveStoredVisualizationIndex,
   resolveStoredVolume,
@@ -80,6 +84,7 @@ import {
   storeBranchStatsEnabled,
   storeCustomAnchorEnabled,
   storeFinishOutSong,
+  storeSpectrumEnabled,
   storeUpcomingJumpHighlight,
   storeVisualizationIndex,
   storeVolume,
@@ -134,7 +139,13 @@ const VIZ_CLASS_NAMES: Record<PlayMode, string> = {
   wubmachine: "is-wubmachine",
 };
 
-export function Listen({ isActive = true }: { isActive?: boolean }) {
+export function Listen({
+  isActive = true,
+  modeSlot = null,
+}: {
+  isActive?: boolean;
+  modeSlot?: HTMLElement | null;
+}) {
   const { t } = useTranslation();
   const {
     file,
@@ -180,6 +191,9 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
   const [bringItHomeMode, setBringItHomeMode] = React.useState(false);
   const [branchStatsEnabled, setBranchStatsEnabled] = React.useState<boolean>(
     () => resolveStoredBranchStatsEnabled(),
+  );
+  const [spectrumEnabled, setSpectrumEnabled] = React.useState<boolean>(() =>
+    resolveStoredSpectrumEnabled(),
   );
   const [customAnchorEnabled, setCustomAnchorEnabled] = React.useState<boolean>(
     () => resolveStoredCustomAnchorEnabled(),
@@ -1832,6 +1846,10 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
       setIsListenLoading(false);
     };
   }, [isAnalyzing, analysisShown, setIsListenLoading]);
+  const getSpectrumAudioContext = React.useCallback(
+    () => playerRef.current?.getContext() ?? null,
+    [],
+  );
   const showPlaybackUi =
     !loading.shown &&
     Boolean(analysis) &&
@@ -1897,9 +1915,27 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
   const playTitleRef = useMarquee(displayTitle);
   const vizTitleRef = useMarquee(displayTitle);
 
+  const modeSelect = modeSlot
+    ? createPortal(
+        <PlayModeSelect
+          value={playMode}
+          onChange={onSetPlayMode}
+          disabled={preparingMode !== null || Boolean(loading.shown) || isAnalyzing}
+          labels={{
+            mode: t("listen.mode"),
+            autocanonizer: t("listen.autocanonizer"),
+            jukebox: t("listen.jukebox"),
+            wubMachine: t("listen.wubMachine"),
+          }}
+        />,
+        modeSlot,
+      )
+    : null;
+
   if (!file) {
     return (
       <>
+        {modeSelect}
         <section className="panel panel--center">
           <p>{t("listen.noFile")}</p>
           <Link className="tab-btn" to="/">{t("listen.goBack")}</Link>
@@ -1911,6 +1947,7 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
 
   return (
     <>
+      {modeSelect}
       <section className="listen-page">
       <StatusPanel
         shown={loading.shown}
@@ -1959,7 +1996,6 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
           ) : (
             <VizTop
               playMode={playMode}
-              onPlayModeChange={onSetPlayMode}
               activeVizIndex={activeVizIndex}
               vizCount={vizCount}
               onActiveVizChange={onSetActiveViz}
@@ -1973,6 +2009,18 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
                     labels={anchorLabels}
                     disabled={!analysis}
                     onStart={startCustomAnchorEdit}
+                  />
+                ) : null
+              }
+              vizAction={
+                playMode === "jukebox" ? (
+                  <SpectrumToggle
+                    pressed={spectrumEnabled}
+                    label={t("listen.spectrumBars")}
+                    onToggle={() => {
+                      storeSpectrumEnabled(!spectrumEnabled);
+                      setSpectrumEnabled(!spectrumEnabled);
+                    }}
                   />
                 ) : null
               }
@@ -1995,6 +2043,12 @@ export function Listen({ isActive = true }: { isActive?: boolean }) {
           <div id="viz-layer" className="viz-layer" ref={vizLayerRef} />
           <div id="canonizer-layer" className="canonizer-layer" ref={canonizerLayerRef} />
           <div id="wubmachine-layer" className="wubmachine-layer" ref={wubMachineLayerRef} />
+          <SpectrumStrip
+            active={isActive && spectrumEnabled && showPlaybackUi && playMode === "jukebox"}
+            theme={theme}
+            playing={isRunning}
+            getAudioContext={getSpectrumAudioContext}
+          />
           <div className="viz-bottom" id="viz-stats">
             <div className="viz-bottom-left">
               <button

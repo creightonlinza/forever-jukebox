@@ -146,6 +146,7 @@ type ShellSlice = {
   branchStats: BranchStatsState | null;
   // Non-null while the custom anchor editor is open on the viz.
   customAnchorEdit: AnchorEditState | null;
+  audioVisualizerEnabled: boolean;
 };
 
 type Actions = {
@@ -239,6 +240,7 @@ const createUiSlice: Slice<
     | "playlistLoadBusy"
     | "branchStats"
     | "customAnchorEdit"
+    | "audioVisualizerEnabled"
   > &
     Actions
 > = (set, get) => {
@@ -301,6 +303,7 @@ const createUiSlice: Slice<
     playlistLoadBusy: false,
     branchStats: null,
     customAnchorEdit: null,
+    audioVisualizerEnabled: false,
     setActiveTab: (activeTabId) => set({ activeTabId }),
     setTheme: (theme) => set({ theme }),
     setPlayTabPulsing: (isPlayTabPulsing) => set({ isPlayTabPulsing }),

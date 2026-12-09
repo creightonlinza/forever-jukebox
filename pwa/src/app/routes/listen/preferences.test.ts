@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  resolveStoredSpectrumEnabled,
   resolveStoredUpcomingJumpHighlight,
   resolveStoredVolume,
+  storeSpectrumEnabled,
   storeUpcomingJumpHighlight,
   storeVolume,
 } from "./preferences";
@@ -21,6 +23,19 @@ describe("volume preference", () => {
     expect(resolveStoredVolume()).toBe(42);
     storeVolume(0);
     expect(resolveStoredVolume()).toBe(0);
+  });
+});
+
+describe("spectrum preference", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("defaults to off and shares the web storage key", () => {
+    expect(resolveStoredSpectrumEnabled()).toBe(false);
+    storeSpectrumEnabled(true);
+    expect(localStorage.getItem("fj-audio-visualizer-enabled")).toBe("1");
+    expect(resolveStoredSpectrumEnabled()).toBe(true);
   });
 });
 

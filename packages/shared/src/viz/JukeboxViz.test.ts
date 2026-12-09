@@ -76,7 +76,7 @@ describe("JukeboxViz", () => {
   it("tracks available visualization layouts but mounts one active viz", () => {
     const container = createContainer();
     const viz = new JukeboxViz(container);
-    expect(viz.getCount()).toBe(6);
+    expect(viz.getCount()).toBe(7);
     expect(canvases.length).toBe(2);
   });
 
@@ -108,6 +108,27 @@ describe("JukeboxViz", () => {
       100
     );
     expect(points.length).toBe(4);
+  });
+
+  it("places spiral beats outward from the top", () => {
+    const viz = new JukeboxViz(createContainer());
+    const positioner = (viz as any).definitions[6].positioner;
+    const points = positioner(
+      {
+        beats: [
+          { which: 0, start: 0, duration: 1 },
+          { which: 1, start: 1, duration: 1 },
+          { which: 2, start: 2, duration: 1 },
+          { which: 3, start: 3, duration: 1 },
+        ],
+        edges: [],
+      } as any,
+      100,
+      100
+    );
+    expect(points.length).toBe(4);
+    expect(points[0].x).toBeCloseTo(50);
+    expect(points[0].y).toBeCloseTo(42);
   });
 
   describe("beat tiles", () => {

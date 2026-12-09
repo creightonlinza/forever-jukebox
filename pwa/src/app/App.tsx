@@ -8,6 +8,7 @@ import { Home } from "./routes/Home";
 import { Listen } from "./routes/Listen";
 import { Faq } from "./routes/Faq";
 import { useInstallPrompt } from "./hooks/useInstallPrompt";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SymbolIcon } from "@/ui/components/SymbolIcon";
 import { isAndroid } from "@/shared/utils/platform";
@@ -93,6 +94,8 @@ function AppLayout() {
   const isHomeRoute = !isListenRoute && !isFaqRoute;
   const hideTabsWhileLoading =
     isListenRoute && isListenLoading;
+  // Listen renders its play-mode select into this header slot.
+  const [modeSlot, setModeSlot] = useState<HTMLDivElement | null>(null);
 
   if (!isGateUnlocked) {
     return (
@@ -111,6 +114,7 @@ function AppLayout() {
               </h1>
             </div>
             <span className="hero-subtitle">{t("navigation.offlineApp")}</span>
+            <div className="hero-mode-slot" ref={setModeSlot} />
           </div>
           {!hideTabsWhileLoading ? (
             <nav className="tabs" aria-label={t("navigation.primary")}>
@@ -157,7 +161,7 @@ function AppLayout() {
           style={{ display: isListenRoute ? "block" : "none" }}
           aria-hidden={!isListenRoute}
         >
-          <Listen isActive={isListenRoute} />
+          <Listen isActive={isListenRoute} modeSlot={modeSlot} />
         </section>
         <section
           style={{ display: isFaqRoute ? "block" : "none" }}

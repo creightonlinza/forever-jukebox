@@ -15,6 +15,7 @@ import {
   type JukeboxAudioMode,
 } from "./audioModes";
 import { clampVolume } from "./volume";
+import { reattachAnalysisSource, registerAnalysisSource } from "./analysisTap";
 import {
   backgroundClearTimeout,
   backgroundSetTimeout,
@@ -57,6 +58,7 @@ export class BufferedAudioPlayer {
   private scheduledStopAt: number | null = null;
   private scheduledStopOffset: number | null = null;
   private readonly masterGain: GainNode;
+  private readonly unregisterAnalysis: () => void;
   private readonly sourceChainInput: GainNode;
   private readonly sourceChainOutput: GainNode;
   private limiter: DynamicsCompressorNode | null = null;
@@ -103,6 +105,7 @@ export class BufferedAudioPlayer {
       this.sourceChainOutput.connect(this.masterGain);
     }
     this.rebuildSourceChain();
+    this.unregisterAnalysis = registerAnalysisSource(this.context, this.masterGain);
   }
 
   loadBuffer(buffer: AudioBuffer) {
@@ -819,6 +822,7 @@ export class BufferedAudioPlayer {
     this.masterGain.connect(
       useLimiter && this.limiter ? this.limiter : this.context.destination,
     );
+    reattachAnalysisSource(this.context, this.masterGain);
   }
 
   private rebuildSourceChain() {
@@ -981,6 +985,7 @@ export class BufferedAudioPlayer {
     this.onEnded = null;
     this.stopPanMotion();
     this.clearSourceChain();
+    this.unregisterAnalysis();
     try {
       this.sourceChainOutput.disconnect();
     } catch {

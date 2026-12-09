@@ -331,6 +331,9 @@
     "cachedCleared": "Cached audio cleared.",
     "cachedClearFailed": "Unable to clear cached audio."
   },
+  "audioVisualizer": {
+    "bars": "Spectrum bars"
+  },
   "feedback": {
     "title": "Feedback & Bug Reporting",
     "description": "Tell us what's broken, what's confusing, or what you'd like to see. Your app version, browser details, and a link to the current track are included automatically.",

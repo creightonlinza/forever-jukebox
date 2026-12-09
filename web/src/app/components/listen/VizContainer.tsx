@@ -3,6 +3,7 @@ import type { PlayMode } from "@forever-jukebox/shared/constants/playback";
 import { attachViz, getAppContext } from "../../runtime";
 import { useAppStore } from "../../store";
 import { ModifierBadges } from "../ModifierBadges";
+import { AudioVisualizer } from "./AudioVisualizer";
 import { BranchStatsPopup } from "./BranchStatsPopup";
 import { CustomAnchorInfo } from "./CustomAnchorEditor";
 import { PlayControls } from "./PlayControls";
@@ -128,6 +129,7 @@ export function VizContainer() {
           className="wubmachine-layer"
           ref={wubMachineLayerRef}
         ></div>
+        <AudioVisualizer visible={visible} />
         <div
           className={vizStatsPulseId > 0 ? "viz-bottom pulse" : "viz-bottom"}
           id="viz-stats"

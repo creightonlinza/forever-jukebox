@@ -18,6 +18,7 @@ const ANCHOR_HIGHLIGHT_STORAGE_KEY = "fj-highlight-anchor-branch";
 const UPCOMING_JUMP_HIGHLIGHT_STORAGE_KEY = "fj-highlight-upcoming-jump";
 const BRANCH_STATS_STORAGE_KEY = "fj-branch-stats-enabled";
 const CUSTOM_ANCHOR_STORAGE_KEY = "fj-custom-anchor-enabled";
+const SPECTRUM_STORAGE_KEY = "fj-audio-visualizer-enabled";
 
 function coerceVisualizationIndex(index: number) {
   if (
@@ -92,6 +93,14 @@ export function resolveStoredCustomAnchorEnabled(): boolean {
 
 export function storeCustomAnchorEnabled(enabled: boolean) {
   safeLocalStorageSet(CUSTOM_ANCHOR_STORAGE_KEY, enabled ? "1" : "0");
+}
+
+export function resolveStoredSpectrumEnabled(): boolean {
+  return safeLocalStorageGet(SPECTRUM_STORAGE_KEY) === "1";
+}
+
+export function storeSpectrumEnabled(enabled: boolean) {
+  safeLocalStorageSet(SPECTRUM_STORAGE_KEY, enabled ? "1" : "0");
 }
 
 export function resolveStoredVolume(): number {
