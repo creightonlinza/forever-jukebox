@@ -24,6 +24,7 @@ describe("TuningModal", () => {
             ramp: 10,
             volume: 50,
             highlightAnchorBranch: false,
+            highlightUpcomingJump: true,
             justBackwards: false,
             minLongBranchPercent: 0,
             removeSequentialBranches: false,

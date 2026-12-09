@@ -176,6 +176,7 @@
     "anyDistance": "Keine",
     "percentOfTrack": ">{{percent}}% des Songs",
     "highlightAnchor": "Erzwungenen Anker-Sprungpfad hervorheben",
+    "highlightUpcomingJump": "Kommenden Sprung hervorheben",
     "showBranchStats": "Ausgewählte Sprungpfad-Statistiken anzeigen",
     "bringItHome": "Song zu Ende spielen",
     "audioMode": "Audio-Modus",

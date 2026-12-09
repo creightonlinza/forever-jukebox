@@ -1,6 +1,9 @@
 import type { AppContext } from "../context";
 import type { JukeboxAudioMode } from "@forever-jukebox/shared/audio/BufferedAudioPlayer";
-import { storeAnchorHighlight } from "../anchorHighlight";
+import {
+  storeAnchorHighlight,
+  storeUpcomingJumpHighlight,
+} from "../anchorHighlight";
 import { storeBranchStatsEnabled, storeCustomAnchorEnabled } from "../extrasMode";
 import { discardCustomAnchorEdit, exitCustomAnchorEdit } from "./custom-anchor";
 import { useAppStore } from "../store";
@@ -284,6 +287,7 @@ export type TuningFormValues = {
   minLongBranchPercent: number;
   removeSequentialBranches: boolean;
   highlightAnchorBranch: boolean;
+  highlightUpcomingJump: boolean;
 };
 
 // Snapshot the engine config for the React tuning form (the read half of
@@ -317,6 +321,7 @@ export function getTuningFormValues(context: AppContext): TuningFormValues {
       : 0,
     removeSequentialBranches: config.removeSequentialBranches,
     highlightAnchorBranch: useAppStore.getState().highlightAnchorBranch,
+    highlightUpcomingJump: useAppStore.getState().highlightUpcomingJump,
   };
 }
 
@@ -348,6 +353,9 @@ export function changedTuningControls(
   }
   if (previous.highlightAnchorBranch !== next.highlightAnchorBranch) {
     controls.push("anchor_highlight");
+  }
+  if (previous.highlightUpcomingJump !== next.highlightUpcomingJump) {
+    controls.push("upcoming_jump_highlight");
   }
   return controls;
 }
@@ -389,6 +397,12 @@ export function applyTuningChanges(
   useAppStore.setState({ highlightAnchorBranch: form.highlightAnchorBranch });
   storeAnchorHighlight(useAppStore.getState().highlightAnchorBranch);
   jukebox?.setAnchorHighlightEnabled(useAppStore.getState().highlightAnchorBranch);
+  useAppStore.setState({ highlightUpcomingJump: form.highlightUpcomingJump });
+  storeUpcomingJumpHighlight(form.highlightUpcomingJump);
+  // When on, the next engine update lights the arc.
+  if (!form.highlightUpcomingJump) {
+    jukebox?.setUpcomingJump(null, null);
+  }
   engine.rebuildGraph();
   useAppStore.setState({ vizData: engine.getVisualizationData() });
   const data = useAppStore.getState().vizData;

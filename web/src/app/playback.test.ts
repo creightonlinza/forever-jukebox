@@ -307,6 +307,7 @@ function createContext(overrides?: Partial<AppContext>): TestAppContext {
     refresh: vi.fn(),
     reset: vi.fn(),
     update: vi.fn(),
+    setUpcomingJump: vi.fn(),
   };
   const cowbellOverlay = {
     enable: vi.fn(),
@@ -353,6 +354,7 @@ describe("changedTuningControls", () => {
     minLongBranchPercent: 0,
     removeSequentialBranches: false,
     highlightAnchorBranch: false,
+    highlightUpcomingJump: true,
   };
 
   it("reports nothing when the form is unchanged", () => {
@@ -380,6 +382,7 @@ describe("changedTuningControls", () => {
         justBackwards: true,
         removeSequentialBranches: true,
         highlightAnchorBranch: true,
+        highlightUpcomingJump: false,
       }),
     ).toEqual([
       "threshold",
@@ -387,6 +390,7 @@ describe("changedTuningControls", () => {
       "just_backwards",
       "sequential",
       "anchor_highlight",
+      "upcoming_jump_highlight",
     ]);
   });
 });
@@ -399,7 +403,10 @@ describe("playback tuning", () => {
 
   it("reads tuning form values from config and graph", () => {
     const context = createContext();
-    useAppStore.setState({ highlightAnchorBranch: true });
+    useAppStore.setState({
+      highlightAnchorBranch: true,
+      highlightUpcomingJump: false,
+    });
     const form = getTuningFormValues(context);
     expect(form.threshold).toBe(45);
     // The graph fake resolves to 45 while computing 30, so this fails if the
@@ -409,6 +416,7 @@ describe("playback tuning", () => {
     expect(form.maxProbPct).toBe(50);
     expect(form.minLongBranchPercent).toBe(0);
     expect(form.highlightAnchorBranch).toBe(true);
+    expect(form.highlightUpcomingJump).toBe(false);
   });
 
   it("preserves selected tuning while resetting for a new track", () => {
@@ -517,6 +525,7 @@ describe("playback tuning", () => {
         resizeActive: vi.fn(),
         reset: vi.fn(),
         update: vi.fn(),
+        setUpcomingJump: vi.fn(),
       } as unknown as AppContext["jukebox"],
     });
     applyTuningChanges(
@@ -538,6 +547,30 @@ describe("playback tuning", () => {
     expect(useAppStore.getState().highlightAnchorBranch).toBe(true);
     expect(localStorage.getItem("fj-highlight-anchor-branch")).toBe("1");
     expect(context.jukebox.setAnchorHighlightEnabled).toHaveBeenCalledWith(true);
+  });
+
+  it("persists the upcoming jump preference and clears the lit arc when turned off", () => {
+    const context = createContext();
+    expect(useAppStore.getState().highlightUpcomingJump).toBe(true);
+
+    applyTuningChanges(
+      context,
+      formValues(context, { highlightUpcomingJump: false }),
+    );
+
+    expect(useAppStore.getState().highlightUpcomingJump).toBe(false);
+    expect(localStorage.getItem("fj-highlight-upcoming-jump")).toBe("0");
+    expect(context.jukebox.setUpcomingJump).toHaveBeenCalledWith(null, null);
+
+    vi.mocked(context.jukebox.setUpcomingJump).mockClear();
+    applyTuningChanges(
+      context,
+      formValues(context, { highlightUpcomingJump: true }),
+    );
+
+    expect(useAppStore.getState().highlightUpcomingJump).toBe(true);
+    expect(localStorage.getItem("fj-highlight-upcoming-jump")).toBe("1");
+    expect(context.jukebox.setUpcomingJump).not.toHaveBeenCalled();
   });
 
   it("applies branch stats toggle and audio mode from extras controls", () => {
@@ -1464,6 +1497,19 @@ describe("playback controls", () => {
     expect(useAppStore.getState().isPaused).toBe(false);
   });
 
+  it("clears the upcoming jump on pause", () => {
+    const context = createContext();
+    useAppStore.setState({ audioLoaded: true });
+    useAppStore.setState({ analysisLoaded: true });
+    (context.player.getDuration as ReturnType<typeof vi.fn>).mockReturnValue(120);
+
+    togglePlayback(context);
+    vi.mocked(context.jukebox.setUpcomingJump).mockClear();
+    togglePlayback(context);
+
+    expect(context.jukebox.setUpcomingJump).toHaveBeenCalledWith(null, null);
+  });
+
   it("blocks jukebox playback while swing mode is preparing", () => {
     const context = createContext();
     useAppStore.setState({ audioLoaded: true });
@@ -1784,6 +1830,37 @@ describe("playback controls", () => {
 
     expect(context.jukebox.update).toHaveBeenCalledWith(2, false, 2);
     expect(storeListener).not.toHaveBeenCalled();
+  });
+
+  it("passes the upcoming jump only while its highlight is on", () => {
+    const context = createContext();
+
+    initializePlayback();
+    const onUpdate = context.engine.onUpdate as ReturnType<typeof vi.fn>;
+    const listener = onUpdate.mock.calls[0]?.[0] as
+      | ((state: Record<string, unknown>) => void)
+      | undefined;
+    const state = {
+      beatsPlayed: 12,
+      currentBeatIndex: 2,
+      currentTime: 1.2,
+      lastJumped: false,
+      lastJumpTime: null,
+      lastJumpFromIndex: null,
+      lastJumpToIndex: null,
+      currentThreshold: 20,
+      lastBranchPoint: 1,
+      curRandomBranchChance: 0.2,
+      nextJumpFromIndex: 5,
+      nextJumpToIndex: 1,
+    };
+
+    listener?.(state);
+    expect(context.jukebox.setUpcomingJump).toHaveBeenLastCalledWith(5, 1);
+
+    useAppStore.setState({ highlightUpcomingJump: false });
+    listener?.(state);
+    expect(context.jukebox.setUpcomingJump).toHaveBeenLastCalledWith(null, null);
   });
 });
 

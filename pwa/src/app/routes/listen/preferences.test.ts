@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   resolveStoredSpectrumEnabled,
+  resolveStoredUpcomingJumpHighlight,
   resolveStoredVolume,
   storeSpectrumEnabled,
+  storeUpcomingJumpHighlight,
   storeVolume,
 } from "./preferences";
 
@@ -34,5 +36,26 @@ describe("spectrum preference", () => {
     storeSpectrumEnabled(true);
     expect(localStorage.getItem("fj-audio-visualizer-enabled")).toBe("1");
     expect(resolveStoredSpectrumEnabled()).toBe(true);
+  });
+});
+
+describe("upcoming jump highlight preference", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("defaults to on when storage is empty", () => {
+    expect(resolveStoredUpcomingJumpHighlight()).toBe(true);
+  });
+
+  it("turns off only for a stored 0", () => {
+    storeUpcomingJumpHighlight(false);
+    expect(localStorage.getItem("fj-highlight-upcoming-jump")).toBe("0");
+    expect(resolveStoredUpcomingJumpHighlight()).toBe(false);
+    storeUpcomingJumpHighlight(true);
+    expect(localStorage.getItem("fj-highlight-upcoming-jump")).toBe("1");
+    expect(resolveStoredUpcomingJumpHighlight()).toBe(true);
+    localStorage.setItem("fj-highlight-upcoming-jump", "false");
+    expect(resolveStoredUpcomingJumpHighlight()).toBe(true);
   });
 });

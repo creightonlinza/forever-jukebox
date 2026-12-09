@@ -56,6 +56,16 @@ const JUMP_FADE_MS = 1000;
 const JUMP_FADE_STEPS = 12;
 // Base edges are stroked in this many layers; overlaps across layers build up alpha.
 const EDGE_LAYERS = 4;
+// The upcoming jump arc lights up over this many beats and grows to this multiple of the base width.
+export const APPROACH_BEATS = 12;
+const APPROACH_SWING = 3.5;
+const APPROACH_REDRAW_MS = 50;
+
+// Eased 0..1 brightness of the upcoming jump arc, 1 when the jump is due.
+export function approachLevel(beatsAway: number) {
+  const closeness = 1 - Math.min(1, Math.max(0, beatsAway / APPROACH_BEATS));
+  return closeness * closeness;
+}
 
 interface JumpLine {
   from: number;
@@ -119,6 +129,8 @@ class CanvasViz {
   private readonly bendCache = new Map<string, boolean>();
 
   private currentIndex = -1;
+  private currentIndexAt = 0;
+  private upcomingJump: { from: number; to: number } | null = null;
   private jumpLine: JumpLine | null = null;
   private selectedEdge: Edge | null = null;
   private overlayTimerId: number | null = null;
@@ -243,6 +255,9 @@ class CanvasViz {
     if (currentIndex === this.currentIndex && !lastJumped) {
       return;
     }
+    if (currentIndex !== this.currentIndex) {
+      this.currentIndexAt = performance.now();
+    }
     this.currentIndex = currentIndex;
     if (lastJumped && previousIndex !== null) {
       this.jumpLine = {
@@ -258,6 +273,7 @@ class CanvasViz {
   reset() {
     this.currentIndex = -1;
     this.jumpLine = null;
+    this.upcomingJump = null;
     this.selectedEdge = null;
     this.cancelOverlayAnimation();
     this.syncTiles();
@@ -306,6 +322,17 @@ class CanvasViz {
     }
     this.anchorHighlightEnabled = enabled;
     this.drawBase();
+  }
+
+  // The edge from beat `from` to `to` that the engine will take next, or nulls for none.
+  setUpcomingJump(from: number | null, to: number | null) {
+    const next = from !== null && to !== null ? { from, to } : null;
+    const current = this.upcomingJump;
+    if (next?.from === current?.from && next?.to === current?.to) {
+      return;
+    }
+    this.upcomingJump = next;
+    this.drawOverlay();
   }
 
   setOnAnchorEditChange(handler: AnchorEditHandler) {
@@ -762,6 +789,7 @@ class CanvasViz {
     if (this.currentIndex < 0) {
       return;
     }
+    let redrawMs = this.drawUpcomingJump();
     const current = this.positions[this.currentIndex];
     if (current && this.tileCanvas) {
       this.drawTileMarker(this.currentIndex, this.theme.beatHighlight);
@@ -794,14 +822,50 @@ class CanvasViz {
             this.overlayCtx.stroke();
           }
         }
-        this.requestOverlayAnimation(((step + 1) * JUMP_FADE_MS) / JUMP_FADE_STEPS - age);
+        const fadeMs = ((step + 1) * JUMP_FADE_MS) / JUMP_FADE_STEPS - age;
+        redrawMs = redrawMs === null ? fadeMs : Math.min(redrawMs, fadeMs);
       } else {
         this.jumpLine = null;
       }
     }
+    if (redrawMs !== null) {
+      this.requestOverlayAnimation(redrawMs);
+    }
   }
 
-  // Redraws the overlay at the next fade step boundary.
+  // Lights the upcoming jump arc as the playhead nears it; returns a redraw delay while it brightens.
+  private drawUpcomingJump(): number | null {
+    const jump = this.upcomingJump;
+    const beats = this.data?.beats;
+    if (!jump || !beats) {
+      return null;
+    }
+    const duration = beats[this.currentIndex]?.duration ?? 0;
+    const elapsed = (performance.now() - this.currentIndexAt) / 1000;
+    const phase = duration > 0 ? Math.min(1, Math.max(0, elapsed / duration)) : 1;
+    const beatsAway = jump.from - this.currentIndex - phase;
+    if (beatsAway < 0) {
+      return null;
+    }
+    const level = approachLevel(beatsAway);
+    const edge = beats[jump.from]?.neighbors.find(
+      (e) => e.dest.which === jump.to && !e.deleted
+    );
+    if (!edge || level <= 0) {
+      return null;
+    }
+    const ctx = this.overlayCtx;
+    const lineCap = ctx.lineCap;
+    const width = 1 + (APPROACH_SWING - 1) * level;
+    ctx.lineCap = "round";
+    this.drawEdge(ctx, edge, this.resolveBeatHighlightColor(0.12 * level), width * 4);
+    this.drawEdge(ctx, edge, this.resolveBeatHighlightColor(0.3 * level), width * 2);
+    this.drawEdge(ctx, edge, this.resolveBeatHighlightColor(Math.sqrt(level)), width);
+    ctx.lineCap = lineCap;
+    return phase < 1 ? APPROACH_REDRAW_MS : null;
+  }
+
+  // Redraws the overlay after the delay, for the jump fade and the upcoming jump glow.
   private requestOverlayAnimation(delayMs: number) {
     this.overlayTimerId = window.setTimeout(() => {
       this.overlayTimerId = null;
@@ -1578,6 +1642,7 @@ export class JukeboxViz {
   private selectedEdge: Edge | null = null;
   private lastUpdate: LastUpdate | null = null;
   private anchorHighlightEnabled = false;
+  private upcomingJump: { from: number | null; to: number | null } = { from: null, to: null };
   private onSelectHandler: ((index: number) => void) | null = null;
   private onEdgeSelectHandler: ((edge: Edge | null) => void) | null = null;
   private anchorEdit: AnchorEditState | null = null;
@@ -1659,6 +1724,7 @@ export class JukeboxViz {
       this.onAnchorEditCommitHandler?.(state);
     });
     viz.setAnchorEdit(this.anchorEdit);
+    viz.setUpcomingJump(this.upcomingJump.from, this.upcomingJump.to);
     if (this.lastUpdate) {
       viz.update(
         this.lastUpdate.index,
@@ -1722,7 +1788,13 @@ export class JukeboxViz {
     this.activeViz?.update(index, animate, previousIndex);
   }
 
+  setUpcomingJump(from: number | null, to: number | null) {
+    this.upcomingJump = { from, to };
+    this.activeViz?.setUpcomingJump(from, to);
+  }
+
   reset() {
+    this.upcomingJump = { from: null, to: null };
     this.activeViz?.reset();
   }
 
@@ -1732,6 +1804,7 @@ export class JukeboxViz {
     this.data = null;
     this.selectedEdge = null;
     this.lastUpdate = null;
+    this.upcomingJump = { from: null, to: null };
     this.visible = false;
     this.activeIndex = 0;
     this.onSelectHandler = null;

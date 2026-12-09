@@ -5,7 +5,7 @@ import {
   DEFAULT_MIN_LONG_BRANCH_PERCENT,
   selectExistingAnchorSource,
 } from "./graph";
-import { createRng, RandomMode } from "./random";
+import { createPeekableRng, createRng, RandomMode } from "./random";
 import {
   backgroundClearTimeout,
   backgroundSetTimeout,
@@ -53,6 +53,8 @@ const PLAYBACK_SYNC_TOLERANCE_SECONDS = 0.25;
 // leave the two a few ulps apart when the audio clock lands exactly on it.
 const BOUNDARY_TIE_TOLERANCE_SECONDS = 1e-6;
 const MAX_ABSOLUTE_PLAY_VELOCITY = 16;
+// How far past the pending advance the engine looks for its next branch jump.
+export const JUMP_LOOKAHEAD_BEATS = 12;
 
 type UpdateListener = (state: JukeboxState) => void;
 
@@ -72,6 +74,8 @@ export type JukeboxJumpEvent = {
   sourceStartTime: number;
   targetTime: number;
 };
+
+export type UpcomingJump = { fromIndex: number; toIndex: number };
 
 export interface JukeboxEngineOptions {
   randomMode?: RandomMode;
@@ -125,6 +129,8 @@ export class JukeboxEngine {
   private playVelocity = 1;
   private freezeCurrentBeat = false;
   private pendingAdvance: PendingAdvance | null = null;
+  // The predicted branch jump beyond the pending advance.
+  private upcomingJump: UpcomingJump | null = null;
   private readonly deletedEdgeKeys = new Set<string>();
   private userAnchorEdgeId: number | null = null;
   // The pinned edge when a tuning filter dropped it and the engine put it back.
@@ -132,6 +138,7 @@ export class JukeboxEngine {
   // Lives only in its source beat's neighbors, never in allEdges, so deletion keys skip it.
   private customAnchorEdge: Edge | null = null;
   private readonly rng: () => number;
+  private readonly peekRng: (offset: number) => number;
   private listener: UpdateListener | null = null;
   private readonly branchState: BranchState = {
     curRandomBranchChance: 0,
@@ -141,7 +148,11 @@ export class JukeboxEngine {
   constructor(player: JukeboxPlayer, options: JukeboxEngineOptions = {}) {
     this.player = player;
     this.config = { ...DEFAULT_JUKEBOX_CONFIG, ...options.config };
-    this.rng = createRng(options.randomMode ?? "random", options.seed);
+    const peekable = createPeekableRng(
+      createRng(options.randomMode ?? "random", options.seed),
+    );
+    this.rng = peekable.next;
+    this.peekRng = peekable.peek;
     this.branchState.curRandomBranchChance = this.config.minRandomBranchChance;
   }
 
@@ -198,6 +209,20 @@ export class JukeboxEngine {
 
   updateConfig(partial: Partial<JukeboxConfig>) {
     this.config = { ...this.config, ...partial };
+    this.upcomingJump = null;
+  }
+
+  // The next branch jump: fromIndex is the edge source; playback leaves from fromIndex - 1.
+  // Null at play velocity other than 1, where playback does not leave from fromIndex - 1.
+  getUpcomingJump(): UpcomingJump | null {
+    if (this.playVelocity !== 1) {
+      return null;
+    }
+    const pending = this.pendingAdvance;
+    if (pending?.selectedBranch && pending.jumpFromIndex !== null) {
+      return { fromIndex: pending.jumpFromIndex, toIndex: pending.chosenIndex };
+    }
+    return this.upcomingJump;
   }
 
   setUserAnchorEdge(edge: Edge | null) {
@@ -446,7 +471,11 @@ export class JukeboxEngine {
   }
 
   setForceBranch(enabled: boolean) {
-    this.forceBranch = this.bringItHomeMode ? false : enabled;
+    const forceBranch = this.bringItHomeMode ? false : enabled;
+    if (forceBranch !== this.forceBranch) {
+      this.upcomingJump = null;
+    }
+    this.forceBranch = forceBranch;
   }
 
   setBringItHomeMode(enabled: boolean) {
@@ -853,6 +882,7 @@ export class JukeboxEngine {
         if (!this.bringItHomeMode) {
           const seed = this.beats[seedIndex];
           if (!this.hasJumpScheduleLead(sourceBoundaryTime)) {
+            this.upcomingJump = null;
             return {
               boundaryAudioTime,
               chosenIndex: naturalNextIndex,
@@ -914,6 +944,7 @@ export class JukeboxEngine {
               reportedJumpEvent,
             );
       if (!scheduled) {
+        this.upcomingJump = null;
         const sequentialBeat = this.beats[sequentialIndex];
         if (!sequentialBeat) {
           return null;
@@ -929,6 +960,7 @@ export class JukeboxEngine {
         };
       }
     }
+    this.upcomingJump = this.predictUpcomingJump(chosenIndex);
     return {
       boundaryAudioTime,
       chosenIndex,
@@ -938,6 +970,48 @@ export class JukeboxEngine {
       jumpFromIndex,
       sourceBoundaryTime,
     };
+  }
+
+  // Replays the selection on copies over peeked draws; real beats, branch state and rng stream stay untouched.
+  private predictUpcomingJump(playingNext: number): UpcomingJump | null {
+    if (
+      !this.graph ||
+      this.forceBranch ||
+      this.bringItHomeMode ||
+      this.freezeCurrentBeat
+    ) {
+      return null;
+    }
+    let offset = 0;
+    const rng = () => this.peekRng(offset++);
+    const state: BranchState = {
+      curRandomBranchChance: this.curRandomBranchChance,
+      lastDestBySource: this.branchState.lastDestBySource
+        ? new Map(this.branchState.lastDestBySource)
+        : null,
+    };
+    const userAnchor = this.getActiveUserAnchorSelection();
+    const end = Math.min(
+      this.beats.length,
+      playingNext + 1 + JUMP_LOOKAHEAD_BEATS,
+    );
+    for (let seedIndex = playingNext + 1; seedIndex < end; seedIndex += 1) {
+      const real = this.beats[seedIndex];
+      const seed = { ...real, neighbors: [...real.neighbors] };
+      const selection = selectNextBeatIndex(
+        seed,
+        this.graph,
+        this.config,
+        rng,
+        state,
+        false,
+        userAnchor,
+      );
+      if (selection.jumped) {
+        return { fromIndex: seedIndex, toIndex: selection.index };
+      }
+    }
+    return null;
   }
 
   private commitStop(advance: PendingAdvance) {
@@ -1067,6 +1141,7 @@ export class JukeboxEngine {
   }
 
   private clearPendingAdvance(cancelScheduledJump: boolean) {
+    this.upcomingJump = null;
     if (cancelScheduledJump && this.pendingAdvance) {
       if (this.pendingAdvance.targetTime !== null) {
         this.player.cancelScheduledJump();
@@ -1133,6 +1208,7 @@ export class JukeboxEngine {
       return;
     }
     if (this.listener) {
+      const upcomingJump = this.getUpcomingJump();
       this.listener({
         currentBeatIndex: this.currentBeatIndex,
         beatsPlayed: this.beatsPlayed,
@@ -1144,6 +1220,8 @@ export class JukeboxEngine {
         currentThreshold: this.graph.currentThreshold,
         lastBranchPoint: this.graph.lastBranchPoint,
         curRandomBranchChance: this.curRandomBranchChance,
+        nextJumpFromIndex: upcomingJump?.fromIndex ?? null,
+        nextJumpToIndex: upcomingJump?.toIndex ?? null,
       });
     }
   }

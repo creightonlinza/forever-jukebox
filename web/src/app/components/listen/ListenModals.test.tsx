@@ -55,6 +55,7 @@ const TUNING_FORM: TuningFormValues = {
   minLongBranchPercent: 0,
   removeSequentialBranches: false,
   highlightAnchorBranch: false,
+  highlightUpcomingJump: true,
 };
 
 const EXTRAS_FORM: ExtrasFormValues = {
@@ -303,6 +304,20 @@ describe("TuningModal", () => {
       useAppStore.setState({ tuningModalOpen: true });
     });
     await userEvent.click(document.getElementById("highlight-anchor-branch")!);
+    expect(document.getElementById("tuning-reset")).toBeNull();
+  });
+
+  it("does not show tuning reset for the sticky upcoming jump highlight", async () => {
+    render(<TuningModal />);
+    act(() => {
+      useAppStore.setState({ tuningModalOpen: true });
+    });
+    const checkbox = document.getElementById(
+      "highlight-upcoming-jump",
+    ) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    await userEvent.click(checkbox);
+    expect(checkbox.checked).toBe(false);
     expect(document.getElementById("tuning-reset")).toBeNull();
   });
 

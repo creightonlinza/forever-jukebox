@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AppRoot } from "./AppRoot";
 import { useAppStore } from "../store";
@@ -129,6 +129,28 @@ describe("AppRoot tab lifecycle", () => {
     });
     expect(document.querySelector('[data-tab-panel="play"]')).toBe(listenPanel);
     expect(document.getElementById("viz-layer")).toBe(vizLayer);
+  });
+
+  it("releases pointer focus only on the Listen tab", () => {
+    renderApp("/listen");
+    const button = document.body.appendChild(document.createElement("button"));
+    try {
+      button.focus();
+      fireEvent.click(button, { detail: 1 });
+      expect(document.activeElement).toBe(document.body);
+
+      button.focus();
+      fireEvent.click(button, { detail: 0 });
+      expect(document.activeElement).toBe(button);
+
+      act(() => {
+        useAppStore.getState().setActiveTab("top");
+      });
+      fireEvent.click(button, { detail: 1 });
+      expect(document.activeElement).toBe(button);
+    } finally {
+      button.remove();
+    }
   });
 
   it("syncs the browser title from route and track state", async () => {

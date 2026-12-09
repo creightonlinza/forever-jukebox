@@ -1,4 +1,3 @@
-import type { MouseEvent } from "react";
 import { ANCHOR_HIGHLIGHT_COLOR, ANCHOR_MATCH_COLORS } from "../constants/visualization";
 import { beatPairMatch } from "../engine/graph";
 import type { CustomAnchorEnd } from "../engine/selection";
@@ -24,13 +23,6 @@ export type CustomAnchorLabels = {
   loop: (beats: number, seconds: number, bars: number | null) => string;
 };
 
-// App hotkeys skip a focused button, so a mouse click must not leave focus behind.
-function releaseMouseFocus(event: MouseEvent<HTMLButtonElement>) {
-  if (event.detail > 0) {
-    event.currentTarget.blur();
-  }
-}
-
 // "2/4": the beat's place in its bar, or a dash when the analysis has no bars.
 function barPosition(beat: QuantumBase): string {
   const count = beat.parent?.children?.length;
@@ -55,10 +47,7 @@ export function CustomAnchorButton({
       id="custom-anchor-start"
       className="custom-anchor-button"
       disabled={disabled}
-      onClick={(event) => {
-        releaseMouseFocus(event);
-        onStart();
-      }}
+      onClick={onStart}
     >
       {labels.setCustomAnchor}
     </button>
@@ -103,10 +92,7 @@ export function CustomAnchorToolbar({
           aria-pressed={edit.active === end}
           aria-label={`${label} ${edit[end]}`}
           title={labels.beat(edit[end], beats[edit[end]]?.start ?? 0)}
-          onClick={(event) => {
-            releaseMouseFocus(event);
-            onSelectEnd(end);
-          }}
+          onClick={() => onSelectEnd(end)}
         >
           <span
             className={`custom-anchor-dot is-${end}`}
@@ -121,20 +107,14 @@ export function CustomAnchorToolbar({
           type="button"
           id="custom-anchor-snap"
           title={labels.snapHint}
-          onClick={(event) => {
-            releaseMouseFocus(event);
-            onSnap();
-          }}
+          onClick={onSnap}
         >
           {labels.snap}
         </button>
         <button
           type="button"
           id="custom-anchor-reset"
-          onClick={(event) => {
-            releaseMouseFocus(event);
-            onReset();
-          }}
+          onClick={onReset}
         >
           {labels.reset}
         </button>

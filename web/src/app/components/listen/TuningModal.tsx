@@ -184,13 +184,15 @@ export function TuningModal() {
     close();
   };
 
-  // Anchor highlight is a sticky preference, so it never counts as a change to reset.
+  // Jump highlights are sticky preferences, so they never count as a change to reset.
   const showReset = tuningActive
     ? tuningNonDefault ||
       (tuningSnapshot !== null &&
         form !== null &&
         changedTuningControls(tuningSnapshot, form).some(
-          (control) => control !== "anchor_highlight",
+          (control) =>
+            control !== "anchor_highlight" &&
+            control !== "upcoming_jump_highlight",
         ))
     : (extrasSnapshot !== null && hasNonDefaultExtras(extrasSnapshot)) ||
       (extras !== null && hasNonDefaultExtras(extras));
@@ -417,6 +419,17 @@ export function TuningModal() {
                 }
               />{" "}
               {t("tuning.highlightAnchor")}
+            </label>
+            <label>
+              <input
+                id="highlight-upcoming-jump"
+                type="checkbox"
+                checked={form?.highlightUpcomingJump ?? true}
+                onChange={(event) =>
+                  setFormField("highlightUpcomingJump", event.target.checked)
+                }
+              />{" "}
+              {t("tuning.highlightUpcomingJump")}
             </label>
           </div>
         </div>

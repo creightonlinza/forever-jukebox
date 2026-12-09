@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { JukeboxViz } from "./JukeboxViz";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { APPROACH_BEATS, JukeboxViz, approachLevel } from "./JukeboxViz";
 import { MAX_EDGES_BASE } from "../constants/visualization";
 
 function createMockCtx() {
@@ -851,6 +851,190 @@ describe("JukeboxViz", () => {
     viz.setActiveIndex(99);
 
     expect(canvases.length).toBe(2);
+  });
+
+  describe("upcoming jump glow", () => {
+    let now = 1000;
+
+    beforeEach(() => {
+      now = 1000;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function mountGlow() {
+      const row = (data: { beats: unknown[] }) =>
+        data.beats.map((_, i) => ({ x: 10 + 10 * i, y: 100 }));
+      const viz = new JukeboxViz(createContainer(), { positioners: [row, row] });
+      const beats = Array.from({ length: 20 }, (_, which) => ({
+        which,
+        start: which,
+        duration: 1,
+        neighbors: [] as unknown[],
+      }));
+      const upcoming = { id: 1, src: beats[10], dest: beats[2], deleted: false };
+      const other = { id: 2, src: beats[10], dest: beats[5], deleted: false };
+      const deleted = { id: 3, src: beats[15], dest: beats[3], deleted: true };
+      const far = { id: 4, src: beats[19], dest: beats[1], deleted: false };
+      beats[10].neighbors = [other, upcoming];
+      beats[15].neighbors = [deleted];
+      beats[19].neighbors = [far];
+      viz.setData({
+        beats,
+        beatVisits: beats.map(() => 0),
+        beatColors: [],
+        edges: [upcoming, other, deleted, far],
+      } as any);
+      const active = (viz as any).activeViz;
+      const drawEdge = vi.spyOn(active, "drawEdge");
+      const setTimeoutSpy = vi.fn<(callback: () => void, ms: number) => number>(() => 1);
+      (window as any).setTimeout = setTimeoutSpy;
+      (window as any).clearTimeout = vi.fn();
+      const litEdges = () => drawEdge.mock.calls.map((call) => call[1]);
+      return { viz, active, beats, drawEdge, setTimeoutSpy, litEdges, upcoming, other };
+    }
+
+    it("eases the approach level from 0 at the reach to 1 at the jump", () => {
+      expect(APPROACH_BEATS).toBe(12);
+      expect(approachLevel(12)).toBe(0);
+      expect(approachLevel(20)).toBe(0);
+      expect(approachLevel(0)).toBe(1);
+      expect(approachLevel(-1)).toBe(1);
+      expect(approachLevel(6)).toBeCloseTo(0.25);
+      let previous = -1;
+      for (let beats = 12; beats >= 0; beats -= 0.5) {
+        const level = approachLevel(beats);
+        expect(level).toBeGreaterThanOrEqual(previous);
+        previous = level;
+      }
+    });
+
+    it("strokes only the upcoming edge in three widening layers as the playhead nears", () => {
+      const { viz, drawEdge, litEdges, upcoming } = mountGlow();
+      viz.update(6, false, null);
+      viz.setUpcomingJump(10, 2);
+      expect(litEdges()).toEqual([upcoming, upcoming, upcoming]);
+      const level = approachLevel(4);
+      const coreWidth = 1 + 2.5 * level;
+      expect(drawEdge.mock.calls.map((call) => call[3])).toEqual([
+        coreWidth * 4,
+        coreWidth * 2,
+        coreWidth,
+      ]);
+      expect(drawEdge.mock.calls[2][2]).toBe(
+        `rgba(255, 212, 106, ${Math.sqrt(level)})`
+      );
+    });
+
+    it("redraws only when the upcoming jump changes and restores the line cap", () => {
+      const { viz, active, drawEdge, litEdges, upcoming } = mountGlow();
+      viz.update(6, false, null);
+      active.overlayCtx.lineCap = "square";
+      viz.setUpcomingJump(10, 2);
+      expect(litEdges()).toEqual([upcoming, upcoming, upcoming]);
+      expect(active.overlayCtx.lineCap).toBe("square");
+      drawEdge.mockClear();
+      viz.setUpcomingJump(10, 2);
+      expect(litEdges()).toEqual([]);
+    });
+
+    it("treats a zero-length beat as played through", () => {
+      const { viz, beats, drawEdge, setTimeoutSpy } = mountGlow();
+      beats[6].duration = 0;
+      viz.update(6, false, null);
+      viz.setUpcomingJump(10, 2);
+      expect(drawEdge.mock.calls[2][3]).toBe(1 + 2.5 * approachLevel(3));
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+    });
+
+    it("draws nothing with no upcoming jump, past the jump, out of reach or for a deleted edge", () => {
+      const { viz, active, litEdges } = mountGlow();
+      viz.update(6, false, null);
+      viz.setUpcomingJump(null, null);
+      active.drawOverlay();
+      expect(litEdges()).toEqual([]);
+
+      viz.setUpcomingJump(15, 3);
+      expect(litEdges()).toEqual([]);
+
+      viz.setUpcomingJump(10, 2);
+      viz.update(11, false, null);
+      active.drawEdge.mockClear();
+      active.drawOverlay();
+      expect(litEdges()).toEqual([]);
+
+      viz.setUpcomingJump(19, 1);
+      viz.update(0, false, null);
+      active.drawEdge.mockClear();
+      active.drawOverlay();
+      expect(litEdges()).toEqual([]);
+    });
+
+    it("brightens through the beat by phase and stops redrawing at the beat end", () => {
+      const { viz, drawEdge, setTimeoutSpy } = mountGlow();
+      viz.update(8, false, null);
+      viz.setUpcomingJump(10, 2);
+      expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 50);
+      const startWidth = drawEdge.mock.calls[2][3] as number;
+
+      now += 500;
+      drawEdge.mockClear();
+      setTimeoutSpy.mockClear();
+      (viz as any).activeViz.drawOverlay();
+      expect(drawEdge.mock.calls[2][3]).toBeGreaterThan(startWidth);
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+
+      now += 5000;
+      setTimeoutSpy.mockClear();
+      (viz as any).activeViz.drawOverlay();
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+    });
+
+    it("requests no redraw when nothing is lit, and one shared timer with the jump fade", () => {
+      const { viz, setTimeoutSpy } = mountGlow();
+      viz.update(6, false, null);
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+
+      viz.update(7, true, 2);
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+      const fadeDelay = setTimeoutSpy.mock.calls[0][1];
+      expect(fadeDelay).toBeGreaterThan(50);
+
+      setTimeoutSpy.mockClear();
+      viz.setUpcomingJump(10, 2);
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+      expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 50);
+    });
+
+    it("clears on reset and carries over a layout switch", () => {
+      const { viz, active, upcoming } = mountGlow();
+      viz.update(6, false, null);
+      viz.setUpcomingJump(10, 2);
+      viz.reset();
+      expect(active.upcomingJump).toBeNull();
+      viz.setActiveIndex(1);
+      expect((viz as any).activeViz.upcomingJump).toBeNull();
+      viz.setActiveIndex(0);
+
+      viz.update(6, false, null);
+      viz.setUpcomingJump(10, 2);
+      viz.setActiveIndex(1);
+      const next = (viz as any).activeViz;
+      expect(next).not.toBe(active);
+      expect(next.upcomingJump).toEqual({ from: 10, to: 2 });
+      const nextDrawEdge = vi.spyOn(next, "drawEdge");
+      next.drawOverlay();
+      expect(nextDrawEdge.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+        [next.overlayCtx, upcoming],
+        [next.overlayCtx, upcoming],
+        [next.overlayCtx, upcoming],
+      ]);
+      viz.setUpcomingJump(null, null);
+      expect(next.upcomingJump).toBeNull();
+    });
   });
 
   describe("custom anchor editing", () => {
