@@ -179,6 +179,19 @@ export function FaqPanel() {
             high-churn changelog that is never translated (untranslated tokens would
             just force a locale-completeness exemption). Adding a new entry is a plain
             JSX edit here. Keep the FAQ above fully tokenized. */}
+        <h4>December 2026</h4>
+        <ul>
+          <li>
+            The Jukebox now <strong>lights up the upcoming jump</strong> before it happens. Turn it off in Tuning.
+          </li>
+          <li>
+            New <strong>Spectrum bars</strong> toggle on the Listen screen: live frequency bars behind the Jukebox visualization.
+          </li>
+          <li>
+            The <strong>Spiral</strong> visualization is back.
+          </li>
+        </ul>
+
         <h4>November 2026</h4>
         <ul>
           <li>
