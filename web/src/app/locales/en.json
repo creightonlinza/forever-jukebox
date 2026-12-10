@@ -374,7 +374,7 @@
     "anchor": "A:",
     "anchorAction": "Set/reset selected anchor branch",
     "customAnchor": "Anchor editor:",
-    "customAnchorAction": "Left/Right move the selected end, Shift moves a bar; Enter or Esc closes",
+    "customAnchorAction": "Left/Right move an end, Shift a bar",
     "delete": "Delete:",
     "deleteAction": "Remove a selected branch",
     "extras": "E:",

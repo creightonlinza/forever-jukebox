@@ -374,7 +374,7 @@
     "anchor": "A:",
     "anchorAction": "Establecer/restablecer rama ancla seleccionada",
     "customAnchor": "Editor de ancla:",
-    "customAnchorAction": "Izquierda/Derecha mueven el extremo seleccionado, Shift mueve un compás; Enter o Esc lo cierran",
+    "customAnchorAction": "Izquierda/Derecha mueven un extremo, Shift un compás",
     "delete": "Eliminar:",
     "deleteAction": "Eliminar rama seleccionada",
     "extras": "E:",
