@@ -1,5 +1,6 @@
 import React from "react";
 import type { ToastQueue } from "@forever-jukebox/shared/ui/toastQueue";
+import "@forever-jukebox/shared/ui/Toast.css";
 
 export type ShortcutToastQueue = ToastQueue<{ message: string }>;
 

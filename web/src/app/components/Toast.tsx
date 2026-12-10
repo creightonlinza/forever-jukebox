@@ -1,3 +1,4 @@
+import "@forever-jukebox/shared/ui/Toast.css";
 import { useAppStore } from "../store";
 
 export function Toast() {

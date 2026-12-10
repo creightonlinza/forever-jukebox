@@ -13,6 +13,7 @@
     "./background": "./src/background/backgroundTimer.ts",
     "./constants/visualization": "./src/constants/visualization.ts",
     "./ui/toastQueue": "./src/ui/toastQueue.ts",
+    "./ui/Toast.css": "./src/ui/Toast.css",
     "./ui/CustomAnchorEditor": "./src/ui/CustomAnchorEditor.tsx",
     "./ui/SpectrumStrip": "./src/ui/SpectrumStrip.tsx",
     "./ui/PlayModeSelect": "./src/ui/PlayModeSelect.tsx",
