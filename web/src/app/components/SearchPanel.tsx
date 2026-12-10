@@ -4,7 +4,7 @@ import { selectSpotify, selectYoutube, submitSearch } from "../search";
 import { useAppStore } from "../store";
 import { uploadFile, uploadUrl } from "../upload";
 import { useTranslation } from "react-i18next";
-import { Modal, ModalHeader } from "./Modal";
+import { Modal, ModalHeader } from "@forever-jukebox/shared/ui/Modal";
 
 function setOf(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
@@ -212,6 +212,7 @@ function SearchResults() {
         <ModalHeader
           title={t("search.youtubePreview")}
           closeId="youtube-preview-close"
+          closeLabel={t("common.close")}
           onClose={closeYoutubePreview}
         />
         <div className="modal-body">

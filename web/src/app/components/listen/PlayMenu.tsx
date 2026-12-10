@@ -16,7 +16,7 @@ import {
 import { toggleFavorite } from "../../favorites-actions";
 import { copyShortUrl } from "../../playback-ui";
 import { showToast } from "../../ui";
-import { Modal, ModalHeader } from "../Modal";
+import { Modal, ModalHeader } from "@forever-jukebox/shared/ui/Modal";
 import { useTranslation } from "react-i18next";
 
 function DeleteConfirmModal({
@@ -156,6 +156,7 @@ function ReportTrackModal({
       <ModalHeader
         title={t("report.title")}
         closeId="report-track-close"
+        closeLabel={t("common.close")}
         onClose={close}
       />
       <div className="modal-body report-reasons" role="radiogroup">

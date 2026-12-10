@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Modal, ModalHeader } from "./Modal";
+import { Modal, ModalHeader } from "@forever-jukebox/shared/ui/Modal";
 
 describe("Modal", () => {
   afterEach(() => {
@@ -62,7 +62,7 @@ describe("Modal", () => {
         <button>inside</button>
       </Modal>,
     );
-    const root = document.getElementById("m") as HTMLElement & {
+    const root = document.querySelector("#m .modal-panel") as HTMLElement & {
       checkVisibility?: () => boolean;
     };
     root.checkVisibility = () => false;
@@ -158,7 +158,7 @@ describe("Modal", () => {
     const onClose = vi.fn();
     render(
       <Modal id="m" open onClose={onClose}>
-        <ModalHeader title="Hello" closeId="m-close" onClose={onClose} />
+        <ModalHeader title="Hello" closeId="m-close" closeLabel="Close" onClose={onClose} />
       </Modal>,
     );
     expect(document.querySelector(".modal-header h2")?.textContent).toBe(

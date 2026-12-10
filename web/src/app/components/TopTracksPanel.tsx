@@ -27,7 +27,7 @@ import {
   type FavoritesDisplaySort,
 } from "../favorites";
 import type { PlaylistTrack } from "../playlist";
-import { Modal, ModalHeader } from "./Modal";
+import { Modal, ModalHeader } from "@forever-jukebox/shared/ui/Modal";
 import {
   useAppStore,
   type TopSongsItem,
@@ -613,6 +613,7 @@ function FavoritesSyncEnterModal({
       <ModalHeader
         title={t("favorites.syncTitle")}
         closeId="favorites-sync-enter-close"
+        closeLabel={t("common.close")}
         onClose={onClose}
       />
       <div className="modal-body">
@@ -717,6 +718,7 @@ function FavoritesSyncCreateModal({
       <ModalHeader
         title={t("favorites.syncTitle")}
         closeId="favorites-sync-create-close"
+        closeLabel={t("common.close")}
         onClose={onClose}
       />
       <div className="modal-body">

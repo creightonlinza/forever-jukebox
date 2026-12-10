@@ -14,7 +14,7 @@ import {
   selectPlaylistIndex,
 } from "../../playlist-actions";
 import { playlistTrackKey } from "../../playlist";
-import { Modal } from "../Modal";
+import { Modal } from "@forever-jukebox/shared/ui/Modal";
 import { useTranslation } from "react-i18next";
 
 type DragState = {

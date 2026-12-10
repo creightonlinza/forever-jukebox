@@ -1,5 +1,5 @@
 import { useAppStore } from "../../store";
-import { Modal } from "../Modal";
+import { Modal } from "@forever-jukebox/shared/ui/Modal";
 import { useTranslation } from "react-i18next";
 
 export function InfoModal() {

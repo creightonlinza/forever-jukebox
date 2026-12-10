@@ -4,7 +4,7 @@ import { trackEvent } from "../analytics";
 import { submitFeedback } from "../feedback";
 import { useAppStore } from "../store";
 import { showToast } from "../ui";
-import { Modal, ModalHeader } from "./Modal";
+import { Modal, ModalHeader } from "@forever-jukebox/shared/ui/Modal";
 
 export function FeedbackModal() {
   const { t } = useTranslation();
@@ -47,6 +47,7 @@ export function FeedbackModal() {
       <ModalHeader
         title={t("feedback.title")}
         closeId="feedback-close"
+        closeLabel={t("common.close")}
         onClose={close}
       />
       <div className="modal-body">

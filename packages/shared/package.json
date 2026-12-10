@@ -22,6 +22,7 @@
     "./ui/jobProgress": "./src/ui/jobProgress.ts",
     "./net/readWithProgress": "./src/net/readWithProgress.ts",
     "./ui/useModalKeyboard": "./src/ui/useModalKeyboard.ts",
+    "./ui/Modal": "./src/ui/Modal.tsx",
     "./ui/marquee": "./src/ui/marquee.ts",
     "./ui/format": "./src/ui/format.ts",
     "./ui/editableTarget": "./src/ui/editableTarget.ts",

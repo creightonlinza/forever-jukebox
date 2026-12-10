@@ -13,7 +13,7 @@ import { parseFeedbackForm } from "../feedback";
 import { useAppStore } from "../store";
 import type { ThemeName } from "../themeConfig";
 import { showToast } from "../ui";
-import { Modal } from "./Modal";
+import { Modal } from "@forever-jukebox/shared/ui/Modal";
 
 function valueForDuration(durationMs: number | null) {
   return durationMs === null ? "off" : String(durationMs);

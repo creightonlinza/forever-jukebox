@@ -22,7 +22,7 @@ import { applyExtrasAndSync } from "../../playback-ui";
 import { isInstrumentalModeAvailable } from "@forever-jukebox/shared/audio/instrumentalRenderer";
 import { getAppContext } from "../../runtime";
 import { useAppStore } from "../../store";
-import { Modal } from "../Modal";
+import { Modal } from "@forever-jukebox/shared/ui/Modal";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 
