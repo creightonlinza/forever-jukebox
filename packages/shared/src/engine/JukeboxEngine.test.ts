@@ -1811,3 +1811,24 @@ describe("JukeboxEngine deleted edges across rebuild", () => {
     expect(finalKey).not.toBe(firstKey);
   });
 });
+
+describe("JukeboxEngine branch chance", () => {
+  type BranchChanceInternals = {
+    curRandomBranchChance: number;
+    branchState: { curRandomBranchChance: number };
+  };
+
+  it("keeps the running chance on a config update and restarts it on resetBranchChance", () => {
+    const engine = new JukeboxEngine(makePlayer());
+    const internals = engine as unknown as BranchChanceInternals;
+    internals.curRandomBranchChance = 0.2;
+    internals.branchState.curRandomBranchChance = 0.2;
+
+    engine.updateConfig({ minRandomBranchChance: 0.6 });
+    expect(internals.curRandomBranchChance).toBe(0.2);
+
+    engine.resetBranchChance();
+    expect(internals.curRandomBranchChance).toBe(0.6);
+    expect(internals.branchState.curRandomBranchChance).toBe(0.6);
+  });
+});
