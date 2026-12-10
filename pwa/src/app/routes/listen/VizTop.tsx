@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { SymbolIcon } from "@/ui/components/SymbolIcon";
-import { getVisualizationLabel } from "./labels";
+import { getVisualizationSelectEntries } from "./labels";
 import type { PlayMode } from "@forever-jukebox/shared/constants/playback";
 
 export function VizTop({
@@ -46,9 +46,9 @@ export function VizTop({
               onChange={(event) => onActiveVizChange(Number(event.target.value))}
               disabled={playMode !== "jukebox"}
             >
-              {Array.from({ length: vizCount }, (_, index) => (
-                <option key={index} value={index}>
-                  {getVisualizationLabel(index, t)}
+              {getVisualizationSelectEntries(vizCount, t).map((entry) => (
+                <option key={entry.index} value={String(entry.index)}>
+                  {entry.label}
                 </option>
               ))}
             </select>

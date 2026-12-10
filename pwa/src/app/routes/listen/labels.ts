@@ -9,6 +9,16 @@ export function getVisualizationLabel(index: number, t: TFunction) {
     t("listen.visualizationNumber", { number: index + 1 });
 }
 
+// Alphabetical by label; each entry keeps its visualization index.
+export function getVisualizationSelectEntries(count: number, t: TFunction) {
+  return Array.from({ length: count }, (_, index) => ({
+    index,
+    label: getVisualizationLabel(index, t),
+  })).sort((a, b) =>
+    a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
+  );
+}
+
 export function formatTrackTitle(
   baseTitle: string,
   playMode: PlayMode,
