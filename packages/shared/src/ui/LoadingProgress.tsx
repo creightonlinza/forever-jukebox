@@ -233,7 +233,7 @@ function usePacedView(
   return view;
 }
 
-// Real start and end times of each step, for the elapsed timer and the step durations.
+// Real start and end times of each step, for the step timers and durations.
 function useStepTimes(activeId: LoadingStepId, finished: boolean) {
   const times = useRef(new Map<LoadingStepId, { start: number; end?: number }>());
   const previous = useRef<LoadingStepId | null>(null);
@@ -250,6 +250,16 @@ function useStepTimes(activeId: LoadingStepId, finished: boolean) {
     previous.current = current;
   }
   return times.current;
+}
+
+// Time since the load appeared, frozen when the real work finishes.
+function useRunTime(finished: boolean) {
+  const [start] = useState(() => performance.now());
+  const end = useRef<number | null>(null);
+  if (finished && end.current === null) {
+    end.current = performance.now();
+  }
+  return Math.floor(((end.current ?? performance.now()) - start) / 1000);
 }
 
 function useSecondTick(enabled: boolean) {
@@ -319,7 +329,8 @@ export function LoadingProgress({
   }, [paced, finished, onFinished]);
   const times = useStepTimes(activeId, finished);
   const sweeping = view.index === realIndex && progress === null && !finished;
-  useSecondTick(sweeping);
+  const runSeconds = useRunTime(finished);
+  useSecondTick(sweeping || (ring && !finished));
 
   const total = steps.reduce((sum, s) => sum + STEP_WEIGHTS[s.id], 0) || 1;
   const weighted = steps.reduce(
@@ -336,7 +347,7 @@ export function LoadingProgress({
   const shownBranches = BRANCHES.filter((b) => percent >= b.showAt * lastStepStart).length;
   const lead = view.doneAt === null ? Math.floor((percent / 100) * DOTS) : DOTS;
   const position = `${view.index + 1} / ${steps.length}`;
-  const count = elapsed ? `${position} · ${elapsed}` : position;
+  const count = `${position} · ${runSeconds}s`;
   const done = view.doneAt !== null;
   const shownMessage = message && view.index === realIndex && !done ? message : null;
   const leaving = useLeavingStep(view.index);
