@@ -3,6 +3,7 @@ import type { FavoriteTrack } from "./favorites";
 import { trackEvent } from "./analytics";
 import { isLikelyJobId } from "./identity";
 import { loadTrackById, loadTrackByJobId, togglePlayback } from "./playback";
+import { showReplacedToast } from "./playback/track-load";
 import { setPlayMode } from "./playback-ui";
 import {
   activatePlaylistTrack,
@@ -15,11 +16,12 @@ import {
   playlistTrackKey,
   removePlaylistTrack,
   replaceActivePlaylistTrack,
+  replacedPlaylistTrackTitle,
   savePlaylist,
   type PlaylistTrack,
 } from "./playlist";
 import { getAppContext, getPlaybackDeps } from "./runtime";
-import { useAppStore } from "./store";
+import { hasFailedTrackLoad, useAppStore } from "./store";
 import {
   savedTuningParamsEquivalent,
   syncTuningParamsState,
@@ -54,8 +56,8 @@ export function clearPlaylist(): void {
   handleClearPlaylist();
 }
 
-export function addToPlaylist(track: PlaylistTrack, source: string): void {
-  handleAddToPlaylist(track, source);
+export function addToPlaylist(track: PlaylistTrack, source: string): boolean {
+  return handleAddToPlaylist(track, source);
 }
 
 export function resetPlaylistActionsForTest(): void {
@@ -113,14 +115,16 @@ export function resetPlaylistActionsForTest(): void {
   }
 
 export function handleNormalTrackSelected(track: PlaylistTrack) {
-    if (isPlaylistActive(useAppStore.getState().playlist)) {
-      updatePlaylist(replaceActivePlaylistTrack(useAppStore.getState().playlist, track));
+    const playlist = useAppStore.getState().playlist;
+    if (isPlaylistActive(playlist)) {
+      showReplacedToast(replacedPlaylistTrackTitle(playlist, track));
+      updatePlaylist(replaceActivePlaylistTrack(playlist, track));
       return;
     }
     updatePlaylist({ tracks: [track], currentIndex: 0 });
   }
 
-  function handleAddToPlaylist(track: PlaylistTrack, source: string) {
+  function handleAddToPlaylist(track: PlaylistTrack, source: string): boolean {
     const result = addPlaylistTrack(
       useAppStore.getState().playlist,
       getCurrentPlaylistTrack(),
@@ -128,15 +132,15 @@ export function handleNormalTrackSelected(track: PlaylistTrack) {
     );
     if (result.status === "duplicate") {
       showToast(i18n.t("playlist.alreadyAdded"));
-      return;
+      return false;
     }
     if (result.status === "full") {
       showToast(i18n.t("playlist.full"));
-      return;
+      return false;
     }
     if (result.status === "invalid") {
       showToast(i18n.t("playlist.cannotAdd"));
-      return;
+      return false;
     }
     updatePlaylist(result.playlist);
     trackEvent("playlist_add", {
@@ -145,6 +149,7 @@ export function handleNormalTrackSelected(track: PlaylistTrack) {
       size: result.playlist.tracks.length,
     });
     showToast(i18n.t("playlist.added"), { icon: "playlist_add_check" });
+    return true;
   }
 
   function handleClosePlaylist() {
@@ -195,7 +200,7 @@ export async function loadPlaylistIndex(
     options?: { playAfterLoad?: boolean; closeModal?: boolean },
   ): Promise<boolean> {
     const track = useAppStore.getState().playlist.tracks[index];
-    if (index === useAppStore.getState().playlist.currentIndex || !track || isPlaylistLoadBlocked()) {
+    if (isLoadedPlaylistIndex(index) || !track || isPlaylistLoadBlocked()) {
       return false;
     }
     const deps = getPlaybackDeps();
@@ -288,7 +293,8 @@ export async function loadPlaylistIndex(
       return playlist;
     }
     const track = playlist.tracks[playlist.currentIndex];
-    if (!track) {
+    // A failed load leaves no loaded tuning to copy into the entry.
+    if (!track || hasFailedTrackLoad(useAppStore.getState())) {
       return playlist;
     }
     const playMode = useAppStore.getState().playMode;
@@ -349,6 +355,12 @@ export async function loadPlaylistIndex(
 
 
 
+
+  // The active entry may be picked again only when its load failed.
+  function isLoadedPlaylistIndex(index: number) {
+    const state = useAppStore.getState();
+    return index === state.playlist.currentIndex && !hasFailedTrackLoad(state);
+  }
 
   function isPlaylistLoadBlocked() {
     return (
@@ -416,7 +428,7 @@ export async function loadPlaylistIndex(
       return;
     }
     if (
-      index === useAppStore.getState().playlist.currentIndex ||
+      isLoadedPlaylistIndex(index) ||
       !useAppStore.getState().playlist.tracks[index] ||
       isPlaylistLoadBlocked()
     ) {

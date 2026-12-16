@@ -59,7 +59,7 @@ test.describe("search panel", () => {
     await expect(page.locator(".search-item").first()).toBeVisible({
       timeout: 20_000,
     });
-    await page.locator(".search-item").first().click();
+    await page.locator(".search-select").first().click();
     await expect(page.locator("#search-hint")).toHaveText(
       "Step 2: Choose the closest YouTube match.",
       { timeout: 30_000 },
@@ -109,7 +109,7 @@ test.describe("search panel", () => {
     await expect(page.locator(".search-item").first()).toBeVisible({
       timeout: 20_000,
     });
-    await page.locator(".search-item").first().click();
+    await page.locator(".search-select").first().click();
     await expect(page).toHaveURL(new RegExp(`/listen/${jobId}`), {
       timeout: 45_000,
     });

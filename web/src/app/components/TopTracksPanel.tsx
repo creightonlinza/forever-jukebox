@@ -26,7 +26,7 @@ import {
   type FavoriteTrack,
   type FavoritesDisplaySort,
 } from "../favorites";
-import type { PlaylistTrack } from "../playlist";
+import { normalizePlaylistSourceType, type PlaylistTrack } from "../playlist";
 import { Modal, ModalHeader } from "@forever-jukebox/shared/ui/Modal";
 import {
   useAppStore,
@@ -35,7 +35,7 @@ import {
   type TopSongsListTabId,
 } from "../store";
 import { urlForTrack } from "../tabs";
-import { blurMouseActivatedControl, showToast } from "../ui";
+import { showToast } from "../ui";
 import {
   createSyncCode,
   enterSyncCode,
@@ -48,6 +48,7 @@ import { trackEvent } from "../analytics";
 import { selectTrack } from "../track-select";
 import i18n from "../i18n";
 import { useTranslation } from "react-i18next";
+import { PlaylistAddButton } from "./PlaylistAddButton";
 
 type TopSongsTabId = "top" | "trending" | "recent" | "reported" | "favorites";
 
@@ -83,13 +84,6 @@ const LIST_CONFIG: Record<
     fetchItems: () => fetchRecentSongs(TOP_SONGS_LIMIT),
   },
 };
-
-function normalizePlaylistSourceType(value: string): PlaylistTrack["sourceType"] {
-  if (value === "soundcloud" || value === "bandcamp" || value === "upload") {
-    return value;
-  }
-  return "youtube";
-}
 
 function topSongKey(item: TopSongsItem, label: string) {
   if (typeof item.id === "string" && item.id) {
@@ -128,39 +122,6 @@ function nextFavoritesSort(
     return { key, direction: "asc" };
   }
   return { key, direction: prev.direction === "asc" ? "desc" : "asc" };
-}
-
-function PlaylistAddButton({
-  track,
-  onAdd,
-}: {
-  track: PlaylistTrack;
-  onAdd: (track: PlaylistTrack) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      className="playlist-add-button"
-      title={t("playlist.add")}
-      aria-label={t("playlist.addNamed", {
-        title: track.title || t("common.track"),
-      })}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        onAdd(track);
-        blurMouseActivatedControl(event.nativeEvent);
-      }}
-    >
-      <span
-        className="material-symbols-outlined playlist-add-icon"
-        aria-hidden="true"
-      >
-        add_circle
-      </span>
-    </button>
-  );
 }
 
 function SongList({
@@ -227,8 +188,8 @@ function SongList({
               {label}
             </a>
             <PlaylistAddButton
-              track={playlistTrack}
-              onAdd={(added) => addToPlaylist(added, tabId)}
+              title={playlistTrack.title}
+              onAdd={() => addToPlaylist(playlistTrack, tabId)}
             />
           </li>
         );
@@ -521,8 +482,10 @@ function FavoritesList({ query }: { query: string }) {
               </td>
               <td className="favorite-remove-cell">
                 <PlaylistAddButton
-                  track={favoriteToPlaylistTrack(item, sourceType)}
-                  onAdd={(added) => addToPlaylist(added, "favorites")}
+                  title={item.title}
+                  onAdd={() =>
+                    addToPlaylist(favoriteToPlaylistTrack(item, sourceType), "favorites")
+                  }
                 />
                 <button
                   type="button"

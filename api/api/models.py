@@ -47,6 +47,8 @@ class SpotifyItem(BaseModel):
     artist: str | None = None
     duration: int
     image: str | None = None
+    job_id: str | None = None
+    source_provider: str | None = None
 
 
 class SpotifySearchResponse(BaseModel):

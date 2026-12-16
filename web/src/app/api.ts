@@ -51,6 +51,8 @@ export type SpotifySearchItem = {
   artist?: string;
   duration?: number;
   image?: string | null;
+  job_id?: string | null;
+  source_provider?: string | null;
 };
 
 export type YoutubeSearchItem = {

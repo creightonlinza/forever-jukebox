@@ -2,10 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "./context";
 import type { SearchDeps } from "./search";
 import {
+  addSpotify,
+  addYoutube,
+  setSearchRuntime,
   showYoutubeMatches,
   startYoutubeAnalysisFlow,
   tryLoadExistingTrackByName,
 } from "./search";
+import { addToPlaylist } from "./playlist-actions";
 import { DEFAULT_SEARCH_RESULTS, useAppStore } from "./store";
 import { setWindowUrl } from "./__tests__/test-utils";
 
@@ -27,6 +31,10 @@ vi.mock("./playback", () => {
     isStaleLoad: vi.fn((g: number) => g !== generation),
   };
 });
+
+vi.mock("./playlist-actions", () => ({
+  addToPlaylist: vi.fn(() => true),
+}));
 
 let api: typeof import("./api");
 let playback: typeof import("./playback");
@@ -273,6 +281,97 @@ describe("search flows", () => {
           artist: "Artist",
         },
       ],
+    });
+  });
+
+  describe("adding results to the playlist", () => {
+    const filledSearch = {
+      searchQuery: "song",
+      searchResults: { kind: "message" as const, text: () => "results" },
+    };
+
+    it("adds a spotify result with a job, keeps the results and starts nothing", () => {
+      const deps = createDeps();
+      setSearchRuntime(createContext(), deps);
+      useAppStore.setState(filledSearch);
+
+      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: "job-1", sourceProvider: "soundcloud" });
+
+      expect(addToPlaylist).toHaveBeenCalledWith(
+        { id: "job-1", sourceType: "soundcloud", title: "Song", artist: "Artist", duration: 200 },
+        "search",
+      );
+      expect(useAppStore.getState().searchQuery).toBe("song");
+      expect(api.searchYoutube).not.toHaveBeenCalled();
+      expect(api.startYoutubeAnalysis).not.toHaveBeenCalled();
+      expect(deps.resetForNewTrack).not.toHaveBeenCalled();
+    });
+
+    it("opens the youtube matches for a spotify result without a job", async () => {
+      const deps = createDeps();
+      setSearchRuntime(createContext(), deps);
+      (api.searchYoutube as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { id: "yt-match", title: "Match", duration: 200 },
+      ]);
+
+      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: null, sourceProvider: null });
+
+      await vi.waitFor(() => expect(useAppStore.getState().searchResults.kind).toBe("youtube"));
+      expect(api.searchYoutube).toHaveBeenCalledWith("Artist - Song", 200);
+      expect(addToPlaylist).not.toHaveBeenCalled();
+      expect(api.fetchJobByTrack).not.toHaveBeenCalled();
+    });
+
+    it("shows the youtube search failure in the results", async () => {
+      setSearchRuntime(createContext(), createDeps());
+      (api.searchYoutube as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("blocked"));
+
+      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: null, sourceProvider: null });
+
+      await vi.waitFor(() => {
+        const results = useAppStore.getState().searchResults;
+        expect(results.kind === "message" && results.text()).toContain("blocked");
+      });
+    });
+
+    it("rejects a track over the max length before adding", () => {
+      const deps = createDeps();
+      setSearchRuntime(createContext(), deps);
+      useAppStore.setState({ appConfig: { max_track_length: 1 } as never });
+
+      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: "job-1", sourceProvider: null });
+      addYoutube({ youtubeId: "yt-1", name: "Song", artist: "Artist", duration: 200 });
+
+      expect(addToPlaylist).not.toHaveBeenCalled();
+      expect(deps.showToast).toHaveBeenCalledTimes(2);
+    });
+
+    it("adds a youtube match with the spotify title and resets the search", () => {
+      const deps = createDeps();
+      setSearchRuntime(createContext(), deps);
+      useAppStore.setState(filledSearch);
+
+      addYoutube({ youtubeId: "yt-1", name: "Song", artist: "Artist", duration: 200 });
+
+      expect(addToPlaylist).toHaveBeenCalledWith(
+        { id: "yt-1", sourceType: "youtube", title: "Song", artist: "Artist", duration: 200, queued: true },
+        "search",
+      );
+      expect(useAppStore.getState().searchQuery).toBe("");
+      expect(useAppStore.getState().searchResults).toBe(DEFAULT_SEARCH_RESULTS);
+      expect(api.startYoutubeAnalysis).not.toHaveBeenCalled();
+      expect(deps.resetForNewTrack).not.toHaveBeenCalled();
+      expect(deps.setActiveTab).not.toHaveBeenCalled();
+    });
+
+    it("keeps the youtube matches when the add is refused", () => {
+      setSearchRuntime(createContext(), createDeps());
+      useAppStore.setState(filledSearch);
+      vi.mocked(addToPlaylist).mockReturnValueOnce(false);
+
+      addYoutube({ youtubeId: "yt-1", name: "Song", artist: "Artist", duration: 200 });
+
+      expect(useAppStore.getState().searchQuery).toBe("song");
     });
   });
 });

@@ -1,10 +1,17 @@
 import { useRef, useState } from "react";
 import { formatTrackDuration } from "../format";
-import { selectSpotify, selectYoutube, submitSearch } from "../search";
+import {
+  addSpotify,
+  addYoutube,
+  selectSpotify,
+  selectYoutube,
+  submitSearch,
+} from "../search";
 import { useAppStore } from "../store";
 import { uploadFile, uploadUrl } from "../upload";
 import { useTranslation } from "react-i18next";
 import { Modal, ModalHeader } from "@forever-jukebox/shared/ui/Modal";
+import { PlaylistAddButton } from "./PlaylistAddButton";
 
 function setOf(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
@@ -135,17 +142,31 @@ function SearchResults() {
               typeof item.duration === "number" ? item.duration : 0;
             return (
               <li key={spotifyResultKey(item, name, artist, duration)}>
-                <button
-                  type="button"
-                  className="search-item"
-                  data-track-name={name}
-                  data-track-artist={artist}
-                  onClick={() => selectSpotify({ name, artist, duration })}
-                >
-                  <ResultThumbnail src={item.image} />
-                  <strong>{title}</strong>
-                  <span>{formatTrackDuration(item.duration)}</span>
-                </button>
+                <div className="search-item">
+                  <button
+                    type="button"
+                    className="search-select"
+                    data-track-name={name}
+                    data-track-artist={artist}
+                    onClick={() => selectSpotify({ name, artist, duration })}
+                  >
+                    <ResultThumbnail src={item.image} />
+                    <strong>{title}</strong>
+                    <span>{formatTrackDuration(item.duration)}</span>
+                  </button>
+                  <PlaylistAddButton
+                    title={name}
+                    onAdd={() =>
+                      addSpotify({
+                        name,
+                        artist,
+                        duration,
+                        jobId: item.job_id ?? null,
+                        sourceProvider: item.source_provider ?? null,
+                      })
+                    }
+                  />
+                </div>
               </li>
             );
           })}
@@ -198,6 +219,14 @@ function SearchResults() {
                   <strong>{title}</strong>
                   <span>{formatTrackDuration(item.duration)}</span>
                 </button>
+                {youtubeId ? (
+                  <PlaylistAddButton
+                    title={name}
+                    onAdd={() =>
+                      addYoutube({ youtubeId, name, artist, duration: ytDuration })
+                    }
+                  />
+                ) : null}
               </div>
             </li>
           );

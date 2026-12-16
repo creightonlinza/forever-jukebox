@@ -519,3 +519,16 @@ export function getCurrentTrackId(): string | null {
   const state = useAppStore.getState();
   return state.lastTrackId ?? state.lastJobId;
 }
+
+// A track was requested but is neither ready nor loading. Every failed load
+// clears the loading step through setAnalysisStatus.
+export function hasFailedTrackLoad(state: AppStoreState): boolean {
+  return (
+    Boolean(state.lastTrackId ?? state.lastJobId) &&
+    !(state.audioLoaded && state.analysisLoaded) &&
+    state.loadingStep === null &&
+    !state.audioLoadInFlight &&
+    !state.analysisPollInFlight &&
+    !state.playlistLoadBusy
+  );
+}

@@ -167,7 +167,8 @@
     "continueListening": "Seguir escuchando: {{title}}",
     "none": "Aún no hay playlist.",
     "clear": "Vaciar playlist",
-    "add": "Añadir a la playlist"
+    "add": "Añadir a la playlist",
+    "replaced": "{{title}} reemplazada en la playlist"
   },
   "delete": {
     "deleted": "Pista eliminada",

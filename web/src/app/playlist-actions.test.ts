@@ -285,6 +285,22 @@ describe("playlist handlers", () => {
     ]);
   });
 
+  it("names the replaced playlist item in a toast", () => {
+    createDeps({
+      playlist: { tracks: [track("a"), track("b")], currentIndex: 1 },
+    } as Partial<AppState>);
+    handleNormalTrackSelected(track("outside"));
+    expect(showToast).toHaveBeenCalledWith("Replaced Track b in playlist", { icon: "swap_horiz" });
+
+    vi.mocked(showToast).mockClear();
+    handleNormalTrackSelected(track("outside"));
+    expect(showToast).not.toHaveBeenCalled();
+
+    createDeps({ playlist: { tracks: [track("solo")], currentIndex: 0 } } as Partial<AppState>);
+    handleNormalTrackSelected(track("next"));
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
   it("loads playlist items with playlist load options and blocks while busy", async () => {
     const deps = createDeps({
       playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },
@@ -446,11 +462,60 @@ describe("playlist handlers", () => {
     useAppStore.setState({ playlistModalOpen: true });
     createDeps({
       playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },
+      audioLoaded: true,
+      analysisLoaded: true,
     } as Partial<AppState>);
     await loadPlaylistIndex(0, { closeModal: true });
 
     expect(loadTrackById).not.toHaveBeenCalled();
     expect(useAppStore.getState().playlistModalOpen).toBe(true);
+  });
+
+  it("loads the current playlist item again after its load failed", async () => {
+    createDeps({
+      playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },
+      lastTrackId: "a",
+      audioLoaded: false,
+      analysisLoaded: false,
+      loadingStep: null,
+    } as Partial<AppState>);
+    selectPlaylistIndex(0);
+    await vi.waitFor(() => expect(loadTrackById).toHaveBeenCalledTimes(1));
+
+    expect(vi.mocked(loadTrackById).mock.calls[0][2]).toBe("a");
+    expect(useAppStore.getState().playlist.currentIndex).toBe(0);
+  });
+
+  it("keeps the stored tuning and mode of an entry whose load failed", async () => {
+    const tuned = { ...track("a"), tuningParams: "jb=1", playMode: "autocanonizer" as const };
+    createDeps({
+      playlist: { tracks: [tuned, track("b")], currentIndex: 0 },
+      lastTrackId: "a",
+      playMode: "jukebox",
+      audioLoaded: false,
+      analysisLoaded: false,
+      loadingStep: null,
+    } as Partial<AppState>);
+    selectPlaylistIndex(1);
+    await vi.waitFor(() => expect(loadTrackById).toHaveBeenCalledTimes(1));
+
+    const stored = useAppStore.getState().playlist.tracks[0];
+    expect(stored.tuningParams).toBe("jb=1");
+    expect(stored.playMode).toBe("autocanonizer");
+  });
+
+  it("does not restart the current playlist item while it is still loading", async () => {
+    createDeps({
+      playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },
+      lastTrackId: "a",
+      audioLoaded: false,
+      analysisLoaded: false,
+      loadingStep: { task: "track", activeId: "fetching", progress: null },
+    } as Partial<AppState>);
+    selectPlaylistIndex(0);
+    await loadPlaylistIndex(0);
+
+    expect(loadTrackById).not.toHaveBeenCalled();
   });
 
   it("closes the playlist modal immediately after selecting a playlist item", async () => {

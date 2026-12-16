@@ -173,6 +173,8 @@ describe("StatusPanel", () => {
         audioLoaded: false,
         analysisLoaded: false,
         audioLoadInFlight: false,
+        analysisPollInFlight: false,
+        playlistLoadBusy: false,
         audioModePreparing: false,
         lastTrackId: null,
         lastJobId: null,
@@ -246,6 +248,42 @@ describe("StatusPanel", () => {
     expect(button.classList.contains("hidden")).toBe(false);
     button.click();
     expect(useAppStore.getState().playlistModalOpen).toBe(true);
+  });
+
+  it("shows the playlist button after a failed load in a playlist", () => {
+    const entry = (id: string) => ({
+      id,
+      sourceType: "youtube" as const,
+      title: id,
+      artist: "",
+      duration: null,
+    });
+    act(() => {
+      useAppStore.setState({
+        analysisStatusText: () => "Download failed",
+        lastTrackId: "job-b",
+        lastJobId: "job-b",
+        playlist: { tracks: [entry("a"), entry("b")], currentIndex: 1 },
+        analysisPollInFlight: true,
+      });
+    });
+    render(<StatusPanel />);
+    const button = document.getElementById("saved-playlist")!;
+    // Still loading: no button.
+    expect(button.classList.contains("hidden")).toBe(true);
+    act(() => {
+      useAppStore.setState({ analysisPollInFlight: false });
+    });
+    expect(button.classList.contains("hidden")).toBe(false);
+    expect(button.textContent).toBe("Playlist");
+    button.click();
+    expect(useAppStore.getState().playlistModalOpen).toBe(true);
+
+    // A single-track playlist has nothing else to pick.
+    act(() => {
+      useAppStore.setState({ playlist: { tracks: [entry("b")], currentIndex: 0 } });
+    });
+    expect(button.classList.contains("hidden")).toBe(true);
   });
 
   it("shows the continue-listening shortcut for the saved resume track", () => {

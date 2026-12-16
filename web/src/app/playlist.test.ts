@@ -11,9 +11,11 @@ import {
   hasInactiveSavedPlaylist,
   loadPlaylist,
   movePlaylistTrack,
+  normalizePlaylistSourceType,
   playlistTrackKey,
   removePlaylistTrack,
   replaceActivePlaylistTrack,
+  replacedPlaylistTrackTitle,
   savePlaylist,
   type PlaylistTrack,
 } from "./playlist";
@@ -126,6 +128,28 @@ describe("playlist", () => {
 
     expect(next.currentIndex).toBe(0);
     expect(next.tracks.map((item) => item.id)).toEqual(["a", "c"]);
+  });
+
+  it("names the track a replace would drop only in an active multi-track playlist", () => {
+    const playlist = { tracks: [track("a"), track("b")], currentIndex: 1 };
+    expect(replacedPlaylistTrackTitle(playlist, track("c"))).toBe("Track b");
+    expect(replacedPlaylistTrackTitle(playlist, track("b"))).toBeNull();
+    expect(replacedPlaylistTrackTitle(playlist, track("b", "upload"))).toBeNull();
+    expect(replacedPlaylistTrackTitle({ ...playlist, currentIndex: -1 }, track("c"))).toBeNull();
+    expect(replacedPlaylistTrackTitle({ tracks: [track("a")], currentIndex: 0 }, track("c"))).toBeNull();
+  });
+
+  it("keeps the queued mark through save and restore", () => {
+    setLocalStorage();
+    savePlaylist({ tracks: [track("a"), { ...track("b"), queued: true }], currentIndex: 0 });
+    const restored = loadPlaylist();
+    expect(restored.tracks.map((item) => item.queued)).toEqual([undefined, true]);
+  });
+
+  it("normalizes unknown source providers to youtube", () => {
+    expect(normalizePlaylistSourceType("bandcamp")).toBe("bandcamp");
+    expect(normalizePlaylistSourceType("spotify")).toBe("youtube");
+    expect(normalizePlaylistSourceType(null)).toBe("youtube");
   });
 
   it("removes non-current tracks and adjusts current index", () => {

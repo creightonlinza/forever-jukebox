@@ -4,9 +4,13 @@ import {
   LoadingProgress,
   usePresentedLoading,
 } from "@forever-jukebox/shared/ui/LoadingProgress";
-import { getResumeIndex, hasInactiveSavedPlaylist } from "../../playlist";
+import {
+  getResumeIndex,
+  hasInactiveSavedPlaylist,
+  hasPlaylistControls,
+} from "../../playlist";
 import { loadPlaylistIndex } from "../../playlist-actions";
-import { useAppStore } from "../../store";
+import { hasFailedTrackLoad, useAppStore } from "../../store";
 import { useTranslation } from "react-i18next";
 
 const LOADING_TITLE_KEYS = {
@@ -30,6 +34,7 @@ export function StatusPanel() {
   const audioLoaded = useAppStore((s) => s.audioLoaded);
   const analysisLoaded = useAppStore((s) => s.analysisLoaded);
   const audioLoadInFlight = useAppStore((s) => s.audioLoadInFlight);
+  const loadFailed = useAppStore(hasFailedTrackLoad);
   const lastTrackId = useAppStore((s) => s.lastTrackId);
   const lastJobId = useAppStore((s) => s.lastJobId);
 
@@ -56,6 +61,7 @@ export function StatusPanel() {
     !lastTrackId &&
     !lastJobId;
   const showSavedPlaylist = hasInactiveSavedPlaylist(playlist) && noTrackLoaded;
+  const showPlaylistAfterFailure = loadFailed && hasPlaylistControls(playlist);
   const resumeIndex = getResumeIndex(playlist);
   const resumeTrack = resumeIndex === null ? null : playlist.tracks[resumeIndex];
   const showContinue = resumeTrack !== null && noTrackLoaded;
@@ -82,14 +88,14 @@ export function StatusPanel() {
       <button
         id="saved-playlist"
         className={
-          showSavedPlaylist
+          showSavedPlaylist || showPlaylistAfterFailure
             ? "saved-playlist-button"
             : "saved-playlist-button hidden"
         }
         type="button"
         onClick={() => useAppStore.setState({ playlistModalOpen: true })}
       >
-        {t("playlist.saved")}
+        {showSavedPlaylist ? t("playlist.saved") : t("playlist.title")}
       </button>
       <button
         id="continue-listening"

@@ -167,7 +167,8 @@
     "continueListening": "Continue listening: {{title}}",
     "none": "No playlist yet.",
     "clear": "Clear Playlist",
-    "add": "Add to playlist"
+    "add": "Add to playlist",
+    "replaced": "Replaced {{title}} in playlist"
   },
   "delete": {
     "deleted": "Deleted track",

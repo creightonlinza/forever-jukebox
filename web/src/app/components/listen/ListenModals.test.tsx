@@ -380,11 +380,33 @@ describe("PlaylistModal", () => {
     { id: "b", sourceType: "youtube" as const, title: "Song B", artist: "B", duration: null },
   ];
 
+  it("lets the current track be picked again when its load failed", () => {
+    act(() => {
+      useAppStore.setState({
+        playlistModalOpen: true,
+        playlist: { tracks, currentIndex: 0 },
+        lastTrackId: "a",
+        audioLoaded: false,
+        analysisLoaded: false,
+        loadingStep: null,
+      });
+    });
+    render(<PlaylistModal />);
+    const selectButtons =
+      document.querySelectorAll<HTMLButtonElement>(".playlist-select");
+    expect(selectButtons[0].disabled).toBe(false);
+    const removeButtons =
+      document.querySelectorAll<HTMLButtonElement>(".playlist-remove");
+    expect(removeButtons[0].disabled).toBe(true);
+  });
+
   it("renders tracks and delegates select/remove/clear", async () => {
     act(() => {
       useAppStore.setState({
         playlistModalOpen: true,
         playlist: { tracks, currentIndex: 0 },
+        audioLoaded: true,
+        analysisLoaded: true,
       });
     });
     render(<PlaylistModal />);

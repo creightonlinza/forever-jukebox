@@ -1,11 +1,18 @@
 import type { AppContext } from "../context";
-import { PENDING_STEP, setAnalysisStatus, setLoadingStep, setTrackStepProgress } from "../ui";
+import {
+  PENDING_STEP,
+  setAnalysisStatus,
+  setLoadingStep,
+  setTrackStepProgress,
+  showToast,
+} from "../ui";
 import {
   fetchAnalysis,
   fetchAudio,
   fetchJobBySource,
   recordPlay,
   retryJob,
+  startYoutubeAnalysis,
   type AnalysisComplete,
   type AnalysisResponse,
 } from "../api";
@@ -29,9 +36,11 @@ import {
   activatePlaylistTrack,
   emptyPlaylist,
   isPlaylistActive,
+  normalizePlaylistSourceType,
   PLAYLIST_MAX_TRACKS,
   playlistTrackKey,
   replaceActivePlaylistTrack,
+  replacedPlaylistTrackTitle,
   savePlaylist,
   type PlaylistSourceType,
   type PlaylistTrack,
@@ -445,6 +454,53 @@ export async function pollAnalysis(
   }
 }
 
+// The active entry for this source when it was queued from search and so may have no job yet.
+function queuedPlaylistTrack(source: { provider: string; id: string }): PlaylistTrack | null {
+  const playlist = useAppStore.getState().playlist;
+  const active = isPlaylistActive(playlist) ? playlist.tracks[playlist.currentIndex] : null;
+  return active?.queued && active.id === source.id && source.provider === "youtube"
+    ? active
+    : null;
+}
+
+// Stores the job id in the queued entry that is still active.
+function adoptQueuedPlaylistJob(
+  deps: PlaybackDeps,
+  track: PlaylistTrack,
+  response: AnalysisResponse | null,
+) {
+  const jobId = response?.id;
+  const playlist = useAppStore.getState().playlist;
+  const active = isPlaylistActive(playlist) ? playlist.tracks[playlist.currentIndex] : null;
+  if (!jobId || !active || playlistTrackKey(active) !== playlistTrackKey(track)) {
+    return;
+  }
+  const adopted = {
+    ...withoutQueued(active),
+    id: jobId,
+    sourceType: normalizePlaylistSourceType(response.source_provider),
+  };
+  // An entry for the same job is merged into this one: keep its stored tuning and mode.
+  const existing = playlist.tracks.find(
+    (candidate) => playlistTrackKey(candidate) === playlistTrackKey(adopted),
+  );
+  useAppStore.setState({
+    playlist: replaceActivePlaylistTrack(
+      playlist,
+      existing
+        ? { ...adopted, tuningParams: existing.tuningParams, playMode: existing.playMode }
+        : adopted,
+    ),
+  });
+  savePlaylist(useAppStore.getState().playlist);
+  deps.onPlaylistChange?.();
+}
+
+function withoutQueued(track: PlaylistTrack): PlaylistTrack {
+  const { queued: _queued, ...rest } = track;
+  return rest;
+}
+
 async function continueTrackLoadWithResponse(
   context: AppContext,
   deps: PlaybackDeps,
@@ -608,6 +664,22 @@ async function loadTrack(
     if (source.type === "job" && response === null) {
       options?.onJobMissing?.();
     }
+    const queuedTrack = source.type === "source" ? queuedPlaylistTrack(source) : null;
+    if (queuedTrack) {
+      // A queued entry has no job until it is played: create it with the entry's Spotify title/artist.
+      response ??= await startYoutubeAnalysis({
+        youtube_id: source.id,
+        title: queuedTrack.title,
+        artist: queuedTrack.artist,
+      });
+      if (isStaleLoad(generation)) {
+        return false;
+      }
+      // A failed job keeps the entry queued, so the playlist rolls back to the previous entry.
+      if (!isAnalysisFailed(response)) {
+        adoptQueuedPlaylistJob(deps, queuedTrack, response);
+      }
+    }
     if (source.type === "job" && isAnalysisFailed(response)) {
       response = await retryJob(source.id);
       if (isStaleLoad(generation)) {
@@ -708,12 +780,22 @@ function handlePlaylistForNormalTrackLoad(
   const track =
     options?.selectedTrack ?? playlistTrackFromLoadSource(source, useAppStore.getState().tuningParams);
   if (isPlaylistActive(playlist)) {
+    // A source id of the playing song (a favorite) is not a replacement.
+    if (track.id !== useAppStore.getState().lastSourceId) {
+      showReplacedToast(replacedPlaylistTrackTitle(playlist, track));
+    }
     useAppStore.setState({ playlist: replaceActivePlaylistTrack(playlist, track) });
     savePlaylist(useAppStore.getState().playlist);
     deps.onPlaylistChange?.();
     return;
   }
   setSingleTrackPlaylist(deps, track);
+}
+
+export function showReplacedToast(title: string | null) {
+  if (title !== null) {
+    showToast(i18n.t("playlist.replaced", { title }), { icon: "swap_horiz" });
+  }
 }
 
 // A normal load outside an active playlist makes the loaded track the sole
@@ -732,6 +814,12 @@ function reconcilePreservedPlaylistTrack(
 ) {
   const playlist = useAppStore.getState().playlist ?? emptyPlaylist();
   useAppStore.setState({ playlist: playlist });
+  const lone = playlist.tracks.length === 1 ? playlist.tracks[0] : null;
+  if (lone?.queued && lone.id === source.id) {
+    useAppStore.setState({ playlist: activatePlaylistTrack(playlist, 0) });
+    deps.onPlaylistChange?.();
+    return;
+  }
   if (playlist.tracks.length < 2) {
     setSingleTrackPlaylist(
       deps,
@@ -740,8 +828,11 @@ function reconcilePreservedPlaylistTrack(
     return;
   }
   const sourceKey = playlistTrackKey(playlistTrackIdentityFromLoadSource(source));
-  const matchingIndex = playlist.tracks.findIndex(
-    (track) => playlistTrackKey(track) === sourceKey,
+  // A job id is unique, while a job deep link does not know its source type yet.
+  const matchingIndex = playlist.tracks.findIndex((track) =>
+    source.type === "job"
+      ? track.id === source.id
+      : playlistTrackKey(track) === sourceKey,
   );
   if (matchingIndex >= 0) {
     if (playlist.currentIndex === matchingIndex) {

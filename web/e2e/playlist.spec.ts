@@ -351,4 +351,109 @@ test.describe("playlists", () => {
       row.locator(".playlist-add-button"),
     ).toBeHidden();
   });
+
+  test("adds search results without switching; a queued track analyzes on play", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const second = await getSecondFixtureTrack(request, baseURL!);
+    const firstId = await loadFirstTopTrack(page);
+    await page.route("**/api/search/spotify*", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          items: [
+            { id: "sp-1", name: "E2E Analyzed", artist: "E2E", duration: 200, job_id: second.id, source_provider: "youtube" },
+            { id: "sp-2", name: "E2E Queued", artist: "E2E Artist", duration: 200 },
+          ],
+        }),
+      }),
+    );
+    await page.route("**/api/search/youtube*", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ items: [{ id: "e2eQueued01", title: "E2E Queued video", duration: 200 }] }),
+      }),
+    );
+    // The queued track's job cannot be created: the switch fails and is recoverable.
+    const analysisPosts: unknown[] = [];
+    await page.route("**/api/analysis/youtube", (route) => {
+      analysisPosts.push(route.request().postDataJSON());
+      return route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: "YouTube is unavailable. Please try again." }),
+      });
+    });
+
+    await page.locator('[data-tab-button="search"]').click();
+    await page.locator("#search-input").fill("e2e");
+    await page.locator("#search-input").press("Enter");
+    const rows = page.locator("#search-results .search-item");
+    await expect(rows).toHaveCount(2);
+
+    // A result with a job is added directly; playback and results stay.
+    await rows.nth(0).hover();
+    await rows.nth(0).locator(".playlist-add-button").click();
+    await expectToast(page, "Added to playlist");
+    await expect(rows).toHaveCount(2);
+
+    // A result without a job opens the YouTube matches; adding one resets search.
+    await rows.nth(1).hover();
+    await rows.nth(1).locator(".playlist-add-button").click();
+    await expect(page.locator("#search-hint")).toHaveText("Step 2: Choose the closest YouTube match.");
+    await rows.first().hover();
+    await rows.first().locator(".playlist-add-button").click();
+    await expectToast(page, "Added to playlist");
+    await expect(page.locator("#search-input")).toHaveValue("");
+    await expect(page.locator("#search-results")).toHaveText("Search results will appear here.");
+    await expect(page).toHaveURL(/\/search$/);
+    expect(analysisPosts).toHaveLength(0);
+
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("fj-playlist") ?? "{}"));
+    expect(stored.tracks.map((track: { id: string }) => track.id)).toEqual([firstId, second.id, "e2eQueued01"]);
+    expect(stored.tracks[2]).toMatchObject({ title: "E2E Queued", artist: "E2E Artist", sourceType: "youtube" });
+
+    // Playing the queued entry creates its job with the Spotify title and artist.
+    await page.locator('[data-tab-button="play"]').click();
+    await page.locator("#playlist-open").click();
+    await page.locator(".playlist-item").nth(2).locator(".playlist-select").click();
+    await expect(page.locator("#analysis-status")).toContainText("YouTube is unavailable", { timeout: 30_000 });
+    expect(analysisPosts).toEqual([{ youtube_id: "e2eQueued01", title: "E2E Queued", artist: "E2E Artist" }]);
+
+    // The error screen links back to the playlist; the failed entry can be removed.
+    const playlistButton = page.locator("#saved-playlist");
+    await expect(playlistButton).toHaveText("Playlist");
+    await playlistButton.click();
+    const items = page.locator(".playlist-item");
+    await expect(items.nth(0)).toHaveClass(/is-current/);
+    await items.nth(2).locator(".playlist-remove").click();
+    await expect(items).toHaveCount(2);
+    // The current entry's load failed with the switch, so it can be picked again.
+    await items.nth(0).locator(".playlist-select").click();
+    await waitForTrackLoaded(page);
+    await expect(page).toHaveURL(new RegExp(`/listen/${firstId}`));
+  });
+
+  test("playing another track in a playlist names the replaced entry", async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const second = await getSecondFixtureTrack(request, baseURL!);
+    const third = await getNthFixtureTrack(request, baseURL!, 2);
+    await loadFirstTopTrack(page);
+    await page.locator('[data-tab-button="top"]').click();
+    const secondRow = page.locator(`a[data-track-id="${second.id}"]`).locator("..");
+    await secondRow.hover();
+    await secondRow.locator(".playlist-add-button").click();
+    await expectToast(page, "Added to playlist");
+
+    const firstTitle = await page.evaluate(
+      () => JSON.parse(localStorage.getItem("fj-playlist") ?? "{}").tracks[0].title,
+    );
+    await page.locator(`a[data-track-id="${third.id}"]`).click();
+    await expectToast(page, `Replaced ${firstTitle} in playlist`);
+  });
 });
