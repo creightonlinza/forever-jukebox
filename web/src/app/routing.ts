@@ -1,9 +1,9 @@
 import type { AppContext } from "./context";
 import { isLikelyJobId } from "./identity";
-import { getCurrentTrackId, useAppStore } from "./store";
+import { getCurrentTrackId, hasFailedTrackLoad, useAppStore } from "./store";
 import type { PlaybackDeps } from "./playback";
 import { loadTrackById } from "./playback";
-import { hasTuningParamsInUrl } from "./tuning";
+import { getTuningParamsStringFromUrl } from "./tuning";
 
 export async function handleRouteChange(
   context: AppContext,
@@ -31,20 +31,17 @@ export async function handleRouteChange(
     }
     // Listen links carry job ids only.
     if (isLikelyJobId(trackId)) {
-      const preserveUrlTuning = hasTuningParamsInUrl();
-      if (
-        trackId === useAppStore.getState().lastTrackId &&
-        (useAppStore.getState().audioLoaded ||
-          useAppStore.getState().analysisLoaded ||
-          useAppStore.getState().audioLoadInFlight ||
-          useAppStore.getState().isRunning)
-      ) {
-        useAppStore.getState().navigateToTabWithState("play", { replace: true, trackId });
+      const state = useAppStore.getState();
+      // The track is loaded or still loading.
+      if (trackId === state.lastTrackId && !hasFailedTrackLoad(state)) {
+        state.navigateToTabWithState("play", { replace: true, trackId });
         return;
       }
-      useAppStore.getState().navigateToTabWithState("play", { replace: true, trackId });
+      const urlTuning = getTuningParamsStringFromUrl();
+      useAppStore.setState({ tuningParams: urlTuning });
+      state.navigateToTabWithState("play", { replace: true, trackId });
       await loadTrackById(context, deps, trackId, {
-        preserveUrlTuning,
+        preserveUrlTuning: urlTuning !== null,
         preservePlaylist: true,
       });
       return;

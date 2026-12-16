@@ -12,7 +12,6 @@ import { DEFAULT_VISUALIZATION_INDEX } from "./constants";
 import { isLikelyJobId } from "./identity";
 import { emptyPlaylist } from "./playlist";
 import { buildSearchParams, pathForTab, pathForTrack } from "./tabs";
-import { getTuningParamsStringFromUrl } from "./tuning";
 
 type FooterCredit = {
   hostedByName: string | null;
@@ -317,7 +316,7 @@ const createUiSlice: Slice<
       const tuningParams =
         options && "tuningParams" in options
           ? options.tuningParams
-          : (state.tuningParams ?? getTuningParamsStringFromUrl());
+          : state.tuningParams;
       const path = pathForTab(tabId, trackId);
       const search =
         tabId === "play" ? buildSearchParams(tuningParams, state.playMode) : "";

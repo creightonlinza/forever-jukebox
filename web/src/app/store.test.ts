@@ -41,4 +41,12 @@ describe("app store", () => {
     useAppStore.getState().navigateToTabWithState("play");
     expect(useAppStore.getState().navigationRequest?.to.split("?")[0]).toBe(`/listen/${jobId}`);
   });
+
+  it("serializes the stored tuning, never the current URL's", () => {
+    window.history.replaceState(null, "", "/listen/a3f3c0dc73c6476c9db95c227f9206f2?thresh=55");
+    useAppStore.setState({ tuningParams: null });
+    useAppStore.getState().navigateToTabWithState("play");
+    expect(useAppStore.getState().navigationRequest?.to).not.toContain("thresh");
+    window.history.replaceState(null, "", "/");
+  });
 });

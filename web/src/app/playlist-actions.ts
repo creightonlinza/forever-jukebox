@@ -25,7 +25,6 @@ import { hasFailedTrackLoad, useAppStore } from "./store";
 import {
   savedTuningParamsEquivalent,
   syncTuningParamsState,
-  writeTuningParamsToUrl,
 } from "./tuning";
 import { showToast } from "./ui";
 import i18n from "./i18n";
@@ -377,7 +376,6 @@ export async function loadPlaylistIndex(
       ? (track.tuningParams ?? null)
       : null
     });
-    writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
   }
 
   function getCurrentTuningParams() {

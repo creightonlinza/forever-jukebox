@@ -36,7 +36,14 @@ describe("routing", () => {
     setWindowUrl("http://localhost/");
     playbackModule = await import("./playback");
     vi.clearAllMocks();
-    useAppStore.setState({ navigateToTabWithState, setActiveTab });
+    useAppStore.setState({
+      navigateToTabWithState,
+      setActiveTab,
+      lastTrackId: null,
+      tuningParams: null,
+      analysisPollInFlight: false,
+      loadingStep: null,
+    });
   });
 
   it("sends a listen link without a job id to Top", async () => {
@@ -66,12 +73,42 @@ describe("routing", () => {
   it("keeps the tuning params of a job listen link", async () => {
     const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
     setWindowUrl(`http://localhost/listen/${jobId}?jb=1`);
+    useAppStore.setState({ tuningParams: "lg=1" });
     const context = createContext();
     const deps = createDeps();
     await handleRouteChange(context, deps, `/listen/${jobId}`);
+    expect(useAppStore.getState().tuningParams).toBe("jb=1");
     expect(playbackModule.loadTrackById).toHaveBeenCalledWith(context, deps, jobId, {
       preservePlaylist: true,
       preserveUrlTuning: true,
+    });
+  });
+
+  it("drops stale stored tuning for a job listen link without tuning", async () => {
+    const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
+    setWindowUrl(`http://localhost/listen/${jobId}`);
+    useAppStore.setState({ tuningParams: "lg=1" });
+    await handleRouteChange(createContext(), createDeps(), `/listen/${jobId}`);
+    expect(useAppStore.getState().tuningParams).toBeNull();
+  });
+
+  it("loads the same job again after its load failed", async () => {
+    const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
+    setWindowUrl(`http://localhost/listen/${jobId}`);
+    useAppStore.setState({ lastTrackId: jobId });
+    await handleRouteChange(createContext(), createDeps(), `/listen/${jobId}`);
+    expect(playbackModule.loadTrackById).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a job's load running while its analysis is polled", async () => {
+    const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
+    setWindowUrl(`http://localhost/listen/${jobId}`);
+    useAppStore.setState({ lastTrackId: jobId, analysisPollInFlight: true });
+    await handleRouteChange(createContext(), createDeps(), `/listen/${jobId}`);
+    expect(playbackModule.loadTrackById).not.toHaveBeenCalled();
+    expect(navigateToTabWithState).toHaveBeenCalledWith("play", {
+      replace: true,
+      trackId: jobId,
     });
   });
 

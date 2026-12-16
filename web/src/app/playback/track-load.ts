@@ -52,9 +52,7 @@ import {
   isStaleLoad,
 } from "./load-generation";
 import {
-  applyTuningParamsFromUrl,
-  clearTuningParamsFromUrl,
-  getTuningParamsStringFromUrl,
+  applyTuningParams,
   resetAudioModeToOff,
   syncTuningParamsState,
   writeTuningParamsToUrl,
@@ -78,8 +76,8 @@ import {
 import { stopPlayback } from "./transport";
 import { discardCustomAnchorEdit } from "./custom-anchor";
 import {
-  applyAnchorBranchFromUrl,
-  applyDeletedEdgesFromUrl,
+  applyAnchorBranch,
+  applyDeletedEdges,
   syncDeletedEdgeState,
 } from "./tuning-forms";
 
@@ -146,7 +144,7 @@ export function resetForNewTrack(
   const shouldClearTuning = options?.clearTuning ?? false;
   const shouldPreserveTuning = options?.clearTuning === false;
   const preservedTuningParams = shouldPreserveTuning
-    ? (useAppStore.getState().tuningParams ?? getTuningParamsStringFromUrl())
+    ? useAppStore.getState().tuningParams
     : null;
   const hadTrackLoaded =
     useAppStore.getState().audioLoaded ||
@@ -203,7 +201,6 @@ export function resetForNewTrack(
   resetWubMachine(context);
   if (shouldClearTuning) {
     useAppStore.setState({ tuningParams: null });
-    clearTuningParamsFromUrl(true);
   }
   engine.updateConfig({ ...defaultConfig });
   syncVolumeUI(context);
@@ -221,9 +218,6 @@ export function resetForNewTrack(
     useAppStore.setState({ tuningParams: preservedTuningParams });
   } else {
     syncTuningParamsState(context);
-  }
-  if (hadTrackLoaded && !shouldClearTuning) {
-    writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
   }
   updateTrackInfo(context);
   const emptyVizData = {
@@ -296,11 +290,13 @@ export function applyAnalysisResult(
   if (!autocanonizer || !jukebox) {
     return false;
   }
-  applyTuningParamsFromUrl(context);
+  // The store holds the loading track's tuning; the URL may belong to another tab.
+  const tuning = new URLSearchParams(useAppStore.getState().tuningParams ?? "");
+  applyTuningParams(context, tuning);
   engine.loadAnalysis(response.result);
   cowbellOverlay.setSectionStartBeatIndices(engine.getSectionStartBeatIndices());
-  applyDeletedEdgesFromUrl(context);
-  applyAnchorBranchFromUrl(context);
+  applyDeletedEdges(context, tuning);
+  applyAnchorBranch(context, tuning);
   autocanonizer.setAnalysis(response.result, response.result.track?.duration);
   setWubMachineAnalysis(response.result);
   useAppStore.setState({ vizData: engine.getVisualizationData() });
@@ -492,7 +488,7 @@ function adoptQueuedPlaylistJob(
         : adopted,
     ),
   });
-  // The analysis applies tuning from the URL, and the loaded track's tuning is synced back into the entry.
+  // The analysis applies the stored tuning, and the loaded track's tuning is synced back into the entry.
   if (
     existing &&
     (existing.playMode ?? "jukebox") === "jukebox" &&

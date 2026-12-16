@@ -1,5 +1,5 @@
 // Browser location for the shell. Each entry keeps its key in history.state;
-// an entry without one (first load, tuning URL writes) reads as "default".
+// an entry without one (a first load) reads as "default".
 type NavigationType = "POP" | "PUSH" | "REPLACE";
 
 function read(type: NavigationType) {

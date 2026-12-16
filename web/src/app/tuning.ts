@@ -106,24 +106,18 @@ function parseDeletedEdgeIds(raw: string | null): number[] {
     .filter((value) => Number.isFinite(value) && value >= 0);
 }
 
-export function getDeletedEdgeIdsFromUrl(): number[] {
-  return parseDeletedEdgeIds(
-    new URLSearchParams(window.location.search).get("d"),
-  );
+export function getDeletedEdgeIds(params: URLSearchParams): number[] {
+  return parseDeletedEdgeIds(params.get("d"));
 }
 
-export function getAnchorParamFromUrl(): AnchorParam | null {
-  return parseAnchorParam(new URLSearchParams(window.location.search).get("ab"));
+export function getAnchorParam(params: URLSearchParams): AnchorParam | null {
+  return parseAnchorParam(params.get("ab"));
 }
 
 export function getTuningParamsStringFromUrl(): string | null {
   const params = getTuningParamsFromUrl();
   const result = serializeParams(params);
   return result.length > 0 ? result : null;
-}
-
-export function hasTuningParamsInUrl(): boolean {
-  return serializeParams(getTuningParamsFromUrl()).length > 0;
 }
 
 type ParsedTuning = {
@@ -228,8 +222,10 @@ export function applyTuningParamsToEngine(
   return true;
 }
 
-export function applyTuningParamsFromUrl(context: AppContext): boolean {
-  const params = getTuningParamsFromUrl();
+export function applyTuningParams(
+  context: AppContext,
+  params: URLSearchParams,
+): boolean {
   const applied = applyTuningParamsToEngine(context, params);
   if (applied) {
     syncTuningParamsState(context);
@@ -381,10 +377,14 @@ export function syncTuningParamsState(context: AppContext): string | null {
   return useAppStore.getState().tuningParams;
 }
 
+// Writes only onto a Listen entry; a replace keeps the entry's history state.
 export function writeTuningParamsToUrl(
   tuningParams: string | null,
   replace = true,
 ) {
+  if (!window.location.pathname.startsWith("/listen")) {
+    return;
+  }
   const url = new URL(window.location.href);
   const merged = new URLSearchParams(url.search);
   for (const key of TUNING_PARAM_KEYS) {
@@ -399,12 +399,8 @@ export function writeTuningParamsToUrl(
   const search = serializeParams(merged);
   url.search = search ? `?${search}` : "";
   if (replace) {
-    window.history.replaceState({}, "", url.toString());
+    window.history.replaceState(window.history.state, "", url.toString());
   } else {
     window.history.pushState({}, "", url.toString());
   }
-}
-
-export function clearTuningParamsFromUrl(replace = true) {
-  writeTuningParamsToUrl(null, replace);
 }

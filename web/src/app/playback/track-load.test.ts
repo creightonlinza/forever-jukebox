@@ -28,8 +28,6 @@ vi.mock("./wubmachine", () => ({
 }));
 vi.mock("../tuning", async (importActual) => ({
   ...(await importActual<typeof import("../tuning")>()),
-  clearTuningParamsFromUrl: vi.fn(),
-  getTuningParamsStringFromUrl: vi.fn(() => null),
   resetAudioModeToOff: vi.fn(),
   syncTuningParamsState: vi.fn(),
 }));

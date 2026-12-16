@@ -333,18 +333,21 @@ describe("playlist handlers", () => {
       },
     } as Partial<AppState>);
 
+    setWindowUrl("http://localhost/listen?jb=1&thresh=25");
     await loadPlaylistIndex(1);
 
     expect(useAppStore.getState().playlist.tracks[0]?.tuningParams).toBe(
       "jb=1&thresh=25",
     );
     expect(useAppStore.getState().tuningParams).toBe("lg=1");
-    expect(window.location.search).toBe("?lg=1");
+    expect(useAppStore.getState().navigationRequest?.to).toBe("/listen?lg=1");
+    // The previous track's history entry keeps its tuning.
+    expect(window.location.search).toBe("?jb=1&thresh=25");
 
     await loadPlaylistIndex(0);
 
     expect(useAppStore.getState().tuningParams).toBe("jb=1&thresh=25");
-    expect(window.location.search).toBe("?jb=1&thresh=25");
+    expect(useAppStore.getState().navigationRequest?.to).toBe("/listen?jb=1&thresh=25");
   });
 
   it("uses defaults when skipping to a playlist track without saved tuning", async () => {
@@ -354,13 +357,14 @@ describe("playlist handlers", () => {
       playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },
     } as Partial<AppState>);
 
+    setWindowUrl("http://localhost/listen?jb=1&thresh=25");
     await loadPlaylistIndex(1);
 
     expect(useAppStore.getState().playlist.tracks[0]?.tuningParams).toBe(
       "jb=1&thresh=25",
     );
     expect(useAppStore.getState().tuningParams).toBeNull();
-    expect(window.location.search).toBe("");
+    expect(useAppStore.getState().navigationRequest?.to).toBe("/listen");
   });
 
   it("does not snapshot temporary tuning over a favorite's saved tuning", async () => {
@@ -392,7 +396,7 @@ describe("playlist handlers", () => {
     await loadPlaylistIndex(0);
 
     expect(useAppStore.getState().tuningParams).toBe("jb=1");
-    expect(window.location.search).toBe("?jb=1");
+    expect(useAppStore.getState().navigationRequest?.to).toBe("/listen?jb=1");
   });
 
   it("does not snapshot temporary jukebox tuning over an autocanonizer favorite mode", async () => {

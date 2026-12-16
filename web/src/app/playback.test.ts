@@ -420,7 +420,8 @@ describe("playback tuning", () => {
   });
 
   it("preserves selected tuning while resetting for a new track", () => {
-    setWindowUrl("http://localhost/listen/favorite?jb=1&d=2,8");
+    // The URL still belongs to the previous track until the navigation lands.
+    setWindowUrl("http://localhost/listen/old-track?thresh=55");
     const context = createContext();
     useAppStore.setState({ lastTrackId: "old-track" });
     useAppStore.setState({ tuningParams: "jb=1&d=2,8" });
@@ -428,7 +429,7 @@ describe("playback tuning", () => {
     resetForNewTrack(context, { clearTuning: false });
 
     expect(useAppStore.getState().tuningParams).toBe("jb=1&d=2,8");
-    expect(window.location.search).toBe("?jb=1&d=2,8");
+    expect(window.location.search).toBe("?thresh=55");
   });
 
   it("applies tuning changes and normalizes min/max", () => {
@@ -986,11 +987,11 @@ describe("playback tuning", () => {
 
     expect(useAppStore.getState().jukeboxAudioMode).toBe("off");
     expect(context.player.setJukeboxAudioMode).toHaveBeenCalledWith("off", 100);
-    expect(window.location.search).not.toContain("am=daycore");
   });
 
-  it("applies deleted edges from url when analysis loads", () => {
-    setWindowUrl("http://localhost/listen/abc?d=1,3");
+  it("applies stored deleted edges when analysis loads", () => {
+    setWindowUrl("http://localhost/listen/abc");
+    useAppStore.setState({ tuningParams: "d=1,3" });
     const graph = {
       currentThreshold: 45,
       computedThreshold: 30,
@@ -1073,8 +1074,9 @@ describe("playback tuning", () => {
     expect(useAppStore.getState().deleteEligible).toBe(true);
   });
 
-  it("applies anchor branch from url when analysis loads", () => {
-    setWindowUrl("http://localhost/listen/abc?ab=3");
+  it("applies the stored anchor branch when analysis loads", () => {
+    setWindowUrl("http://localhost/listen/abc");
+    useAppStore.setState({ tuningParams: "ab=3" });
     const anchorEdge = {
       id: 3,
       deleted: false,
@@ -1122,8 +1124,9 @@ describe("playback tuning", () => {
     expect(useAppStore.getState().tuningParams).toContain("ab=3");
   });
 
-  it("ignores forward anchor branch ids from url", () => {
-    setWindowUrl("http://localhost/listen/abc?ab=4");
+  it("ignores forward stored anchor branch ids", () => {
+    setWindowUrl("http://localhost/listen/abc");
+    useAppStore.setState({ tuningParams: "ab=4" });
     const forwardEdge = {
       id: 4,
       deleted: false,
@@ -1207,8 +1210,9 @@ describe("playback tuning", () => {
     expect(useAppStore.getState().jukeboxAudioMode).toBe("nightcore");
   });
 
-  it("applies audio mode from URL params when loading analysis", () => {
-    setWindowUrl("http://localhost/listen/abc?am=daycore");
+  it("applies the stored audio mode when loading analysis", () => {
+    setWindowUrl("http://localhost/listen/abc");
+    useAppStore.setState({ tuningParams: "am=daycore" });
     const context = createContext({
       engine: {
         getConfig: vi.fn(() => ({
@@ -1273,8 +1277,9 @@ describe("playback tuning", () => {
     expect(useAppStore.getState().tuningModalTab).toBe("tuning");
   });
 
-  it("applies tuning params and deleted edges from url together", () => {
-    setWindowUrl("http://localhost/listen/abc?thresh=20&d=2");
+  it("applies stored tuning params and deleted edges together off Listen", () => {
+    setWindowUrl("http://localhost/");
+    useAppStore.setState({ tuningParams: "thresh=20&d=2" });
     const graph = {
       currentThreshold: 45,
       computedThreshold: 30,
@@ -1324,6 +1329,7 @@ describe("playback tuning", () => {
     expect(deleteEdge).toHaveBeenCalledTimes(1);
     expect(graph.allEdges[0].deleted).toBe(true);
     expect(useAppStore.getState().deletedEdgeIds).toEqual([2]);
+    expect(window.location.href).toBe("http://localhost/");
   });
 });
 
