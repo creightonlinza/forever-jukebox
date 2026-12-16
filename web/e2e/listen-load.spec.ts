@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import {
-  fetchTopTracks,
   getFixtureTrack,
   loadFirstTopTrack,
   loadTrackByDeepLink,
@@ -52,24 +51,19 @@ test.describe("loading tracks into the Listen panel", () => {
     );
   });
 
-  test("deep link by source id rewrites the URL to the job id", async ({
-    page,
-    request,
-    baseURL,
-  }) => {
-    const items = await fetchTopTracks(request, baseURL!);
-    const youtubeTrack = items.find(
-      (t) => t.source_provider === "youtube" && t.source_id,
-    );
-    test.skip(!youtubeTrack, "no analyzed youtube-sourced track available");
-    await page.goto(`/listen/${youtubeTrack!.source_id}`);
-    // the existing job is found by source id and the URL migrates to job id
-    await expect(page).toHaveURL(new RegExp(`/listen/${youtubeTrack!.id}`), {
-      timeout: 45_000,
+  test("a listen link without a job id opens Top", async ({ page }) => {
+    const trackRequests: string[] = [];
+    page.on("request", (req) => {
+      if (/\/api\/(analysis|jobs)\//.test(req.url())) {
+        trackRequests.push(req.url());
+      }
     });
-    await expect(page.locator("#viz-panel")).not.toHaveClass(/\bhidden\b/, {
-      timeout: 45_000,
-    });
+    for (const trackId of ["dQw4w9WgXcQ", "soundcloud:user/track"]) {
+      await page.goto(`/listen/${trackId}`);
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.locator(".top-list:not(.hidden)").first()).toBeVisible();
+    }
+    expect(trackRequests).toEqual([]);
   });
 
   test("info modal shows real track stats", async ({ page }) => {

@@ -553,7 +553,7 @@ export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
         : "youtube";
     useAppStore
       .getState()
-      .navigateToTabWithState("play", { trackId: favoriteId });
+      .navigateToTabWithState("play", { trackId: isLikelyJobId(favoriteId) ? favoriteId : null });
     const selectedTrack = favorite
       ? favoriteToPlaylistTrack(favorite, sourceType)
       : null;

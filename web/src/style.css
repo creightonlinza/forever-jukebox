@@ -1291,6 +1291,7 @@ button.is-loading::after {
   color: var(--accent);
   text-decoration: none;
   font-weight: 600;
+  cursor: pointer;
 }
 
 .favorite-row a:hover {

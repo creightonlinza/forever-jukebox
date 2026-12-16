@@ -113,7 +113,7 @@ export async function startYoutubeAnalysisFlow(
   useAppStore.setState({ lastSourceId: youtubeId });
   useAppStore.setState({ lastSourceProvider: "youtube" });
   deps.onTrackChange?.(youtubeId);
-  deps.updateTrackUrl(youtubeId);
+  deps.navigateToTab("play");
   await tryLoadCachedAudio(context, youtubeId);
   if (isStaleLoad(generation)) {
     return;
@@ -143,7 +143,10 @@ export async function startYoutubeAnalysisFlow(
   });
   useAppStore.setState({ lastSourceProvider: response.source_provider ?? "youtube" });
   deps.onTrackChange?.(jobId);
-  deps.updateTrackUrl(jobId);
+  // A user who left Listen stays where they are; returning to Listen shows the job URL.
+  if (useAppStore.getState().activeTabId === "play") {
+    deps.updateTrackUrl(jobId, true);
+  }
   await tryLoadCachedAudio(context, jobId);
   if (isStaleLoad(generation)) {
     return;

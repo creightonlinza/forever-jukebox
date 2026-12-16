@@ -39,21 +39,14 @@ describe("routing", () => {
     useAppStore.setState({ navigateToTabWithState, setActiveTab });
   });
 
-  it("loads youtube id from /listen and preserves tuning params", async () => {
-    setWindowUrl("http://localhost/listen/abc123def45?jb=1");
-    const context = createContext();
-    const deps = createDeps();
-    await handleRouteChange(context, deps, "/listen/abc123def45");
-    expect(navigateToTabWithState).toHaveBeenCalledWith("play", {
-      replace: true,
-      trackId: "abc123def45",
-    });
-    expect(playbackModule.loadTrackById).toHaveBeenCalledWith(
-      context,
-      deps,
-      "abc123def45",
-      { preservePlaylist: true, preserveUrlTuning: true },
-    );
+  it("sends a listen link without a job id to Top", async () => {
+    for (const trackId of ["abc123def45", "soundcloud:user/track"]) {
+      vi.clearAllMocks();
+      setWindowUrl(`http://localhost/listen/${trackId}`);
+      await handleRouteChange(createContext(), createDeps(), `/listen/${trackId}`);
+      expect(playbackModule.loadTrackById).not.toHaveBeenCalled();
+      expect(navigateToTabWithState).toHaveBeenCalledWith("top", { replace: true });
+    }
   });
 
   it("loads job id from /listen", async () => {
@@ -68,6 +61,30 @@ describe("routing", () => {
       jobId,
       { preservePlaylist: true, preserveUrlTuning: false },
     );
+  });
+
+  it("keeps the tuning params of a job listen link", async () => {
+    const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
+    setWindowUrl(`http://localhost/listen/${jobId}?jb=1`);
+    const context = createContext();
+    const deps = createDeps();
+    await handleRouteChange(context, deps, `/listen/${jobId}`);
+    expect(playbackModule.loadTrackById).toHaveBeenCalledWith(context, deps, jobId, {
+      preservePlaylist: true,
+      preserveUrlTuning: true,
+    });
+  });
+
+  it("keeps a bare /listen on Listen while a track without a job is in context", async () => {
+    useAppStore.setState({ lastTrackId: "dQw4w9WgXcQ", lastJobId: null });
+    await handleRouteChange(createContext(), createDeps(), "/listen");
+    expect(navigateToTabWithState).toHaveBeenCalledWith("play", { replace: true });
+    expect(playbackModule.loadTrackById).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    useAppStore.setState({ lastTrackId: null });
+    await handleRouteChange(createContext(), createDeps(), "/listen");
+    expect(navigateToTabWithState).toHaveBeenCalledWith("top", { replace: true });
   });
 
   it("routes to search tab", async () => {

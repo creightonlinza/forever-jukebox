@@ -471,6 +471,23 @@ describe("playlist handlers", () => {
     expect(useAppStore.getState().playlistModalOpen).toBe(true);
   });
 
+  it("puts only job ids into the listen URL", async () => {
+    const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
+    createDeps({
+      playlist: { tracks: [track(jobId), track("yt-b"), track("sc-c", "soundcloud")], currentIndex: 0 },
+      audioLoaded: true,
+      analysisLoaded: true,
+    } as Partial<AppState>);
+
+    const path = () => useAppStore.getState().navigationRequest?.to.split("?")[0];
+    expect(await loadPlaylistIndex(1)).toBe(true);
+    expect(path()).toBe("/listen");
+    expect(await loadPlaylistIndex(2)).toBe(true);
+    expect(path()).toBe("/listen");
+    expect(await loadPlaylistIndex(0)).toBe(true);
+    expect(path()).toBe(`/listen/${jobId}`);
+  });
+
   it("loads the current playlist item again after its load failed", async () => {
     createDeps({
       playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },

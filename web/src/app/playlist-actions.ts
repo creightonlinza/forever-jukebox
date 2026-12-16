@@ -222,7 +222,7 @@ export async function loadPlaylistIndex(
     applyTrackTuning(track);
     useAppStore
       .getState()
-      .navigateToTabWithState("play", { trackId: getPlaylistListenId(track) });
+      .navigateToTabWithState("play", { trackId: isLikelyJobId(track.id) ? track.id : null });
     let loadStarted = false;
     try {
       const result =
@@ -389,16 +389,6 @@ export async function loadPlaylistIndex(
       return useAppStore.getState().tuningParams;
     }
     return syncTuningParamsState(context);
-  }
-
-  function getPlaylistListenId(track: PlaylistTrack) {
-    if (isLikelyJobId(track.id)) {
-      return track.id;
-    }
-    if (track.sourceType === "youtube" || track.sourceType === "upload") {
-      return track.id;
-    }
-    return `${track.sourceType}:${track.id}`;
   }
 
   function getPlaylistLoadId(track: PlaylistTrack) {

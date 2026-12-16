@@ -492,6 +492,15 @@ function adoptQueuedPlaylistJob(
         : adopted,
     ),
   });
+  // The analysis applies tuning from the URL, and the loaded track's tuning is synced back into the entry.
+  if (
+    existing &&
+    (existing.playMode ?? "jukebox") === "jukebox" &&
+    useAppStore.getState().playMode === "jukebox"
+  ) {
+    useAppStore.setState({ tuningParams: existing.tuningParams ?? null });
+    writeTuningParamsToUrl(existing.tuningParams ?? null, true);
+  }
   savePlaylist(useAppStore.getState().playlist);
   deps.onPlaylistChange?.();
 }
@@ -572,7 +581,10 @@ function normalizeTrackIdentityFromResponse(
   if (previousTrackId !== response.id) {
     deps.onTrackChange?.(response.id);
     const { navigateToTrackWithState, tuningParams, playMode } = useAppStore.getState();
-    navigateToTrackWithState(response.id, { replace: true, tuningParams, playMode });
+    // A user who left Listen stays where they are; returning to Listen shows the job URL.
+    if (useAppStore.getState().activeTabId === "play") {
+      navigateToTrackWithState(response.id, { replace: true, tuningParams, playMode });
+    }
   }
   return previousTrackId;
 }
@@ -814,12 +826,6 @@ function reconcilePreservedPlaylistTrack(
 ) {
   const playlist = useAppStore.getState().playlist ?? emptyPlaylist();
   useAppStore.setState({ playlist: playlist });
-  const lone = playlist.tracks.length === 1 ? playlist.tracks[0] : null;
-  if (lone?.queued && lone.id === source.id) {
-    useAppStore.setState({ playlist: activatePlaylistTrack(playlist, 0) });
-    deps.onPlaylistChange?.();
-    return;
-  }
   if (playlist.tracks.length < 2) {
     setSingleTrackPlaylist(
       deps,
@@ -827,13 +833,8 @@ function reconcilePreservedPlaylistTrack(
     );
     return;
   }
-  const sourceKey = playlistTrackKey(playlistTrackIdentityFromLoadSource(source));
-  // A job id is unique, while a job deep link does not know its source type yet.
-  const matchingIndex = playlist.tracks.findIndex((track) =>
-    source.type === "job"
-      ? track.id === source.id
-      : playlistTrackKey(track) === sourceKey,
-  );
+  // Deep links carry job ids, which are unique; their source type is unknown here.
+  const matchingIndex = playlist.tracks.findIndex((track) => track.id === source.id);
   if (matchingIndex >= 0) {
     if (playlist.currentIndex === matchingIndex) {
       return;

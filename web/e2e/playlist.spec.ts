@@ -413,7 +413,7 @@ test.describe("playlists", () => {
 
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("fj-playlist") ?? "{}"));
     expect(stored.tracks.map((track: { id: string }) => track.id)).toEqual([firstId, second.id, "e2eQueued01"]);
-    expect(stored.tracks[2]).toMatchObject({ title: "E2E Queued", artist: "E2E Artist", sourceType: "youtube" });
+    expect(stored.tracks[2]).toMatchObject({ title: "E2E Queued", artist: "E2E Artist", sourceType: "youtube", queued: true });
 
     // Playing the queued entry creates its job with the Spotify title and artist.
     await page.locator('[data-tab-button="play"]').click();
@@ -421,6 +421,8 @@ test.describe("playlists", () => {
     await page.locator(".playlist-item").nth(2).locator(".playlist-select").click();
     await expect(page.locator("#analysis-status")).toContainText("YouTube is unavailable", { timeout: 30_000 });
     expect(analysisPosts).toEqual([{ youtube_id: "e2eQueued01", title: "E2E Queued", artist: "E2E Artist" }]);
+    // A track without a job keeps its source id out of the URL.
+    await expect(page).toHaveURL(/\/listen(\?|$)/);
 
     // The error screen links back to the playlist; the failed entry can be removed.
     const playlistButton = page.locator("#saved-playlist");

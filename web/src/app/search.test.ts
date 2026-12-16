@@ -220,7 +220,7 @@ describe("search flows", () => {
 
   it("starts youtube analysis flow", async () => {
     const context = createContext();
-    useAppStore.setState({ tuningParams: "jb=1" });
+    useAppStore.setState({ tuningParams: "jb=1", activeTabId: "play" });
     const deps = createDeps();
     deps.onNormalTrackSelected = vi.fn();
     (api.startYoutubeAnalysis as ReturnType<typeof vi.fn>).mockResolvedValue({ id: "job2", status: "queued" });
@@ -234,12 +234,15 @@ describe("search flows", () => {
       artist: "Artist",
     });
     expect(useAppStore.getState().lastTrackId).toBe("job2");
-    expect(deps.updateTrackUrl).toHaveBeenCalledWith("job2");
+    expect(deps.navigateToTab).toHaveBeenCalledWith("play");
+    expect(deps.updateTrackUrl).toHaveBeenCalledTimes(1);
+    expect(deps.updateTrackUrl).toHaveBeenCalledWith("job2", true);
     expect(deps.pollAnalysis).toHaveBeenCalledWith("job2");
   });
 
   it("polls the same job id when YouTube selection restarts an existing job", async () => {
     const context = createContext();
+    useAppStore.setState({ activeTabId: "search" });
     const deps = createDeps();
     const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
     (api.startYoutubeAnalysis as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -258,7 +261,8 @@ describe("search flows", () => {
     );
 
     expect(useAppStore.getState().lastJobId).toBe(jobId);
-    expect(deps.updateTrackUrl).toHaveBeenCalledWith(jobId);
+    // The user left the Listen tab, so the URL is left alone.
+    expect(deps.updateTrackUrl).not.toHaveBeenCalled();
     expect(deps.pollAnalysis).toHaveBeenCalledWith(jobId);
   });
 

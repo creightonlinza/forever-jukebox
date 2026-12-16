@@ -1,5 +1,6 @@
 import type { AppContext } from "./context";
-import { useAppStore } from "./store";
+import { isLikelyJobId } from "./identity";
+import { getCurrentTrackId, useAppStore } from "./store";
 import type { PlaybackDeps } from "./playback";
 import { loadTrackById } from "./playback";
 import { hasTuningParamsInUrl } from "./tuning";
@@ -28,7 +29,8 @@ export async function handleRouteChange(
         trackId = rawTrackId;
       }
     }
-    if (trackId) {
+    // Listen links carry job ids only.
+    if (isLikelyJobId(trackId)) {
       const preserveUrlTuning = hasTuningParamsInUrl();
       if (
         trackId === useAppStore.getState().lastTrackId &&
@@ -45,6 +47,11 @@ export async function handleRouteChange(
         preserveUrlTuning,
         preservePlaylist: true,
       });
+      return;
+    }
+    // A bare /listen belongs to the track in context while it has no job id yet.
+    if (!rawTrackId && getCurrentTrackId()) {
+      useAppStore.getState().navigateToTabWithState("play", { replace: true });
       return;
     }
     useAppStore.getState().navigateToTabWithState("top", { replace: true });

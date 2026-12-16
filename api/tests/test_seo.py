@@ -17,7 +17,6 @@ from api.main import (
     _ga_head,
     _head_meta,
     _inject_head,
-    _parse_track_id,
     _set_title,
     _social_meta,
     _track_card,
@@ -242,22 +241,15 @@ class ListenCardTests(unittest.TestCase):
             with self.assertLogs(main.logger, level="WARNING"):
                 self.assertIsNone(main._listen_card("a" * 32))
 
+    def test_source_ids_get_the_default_card(self) -> None:
+        from unittest.mock import patch
 
-class TrackIdParsingTests(unittest.TestCase):
-    def test_32_hex_is_a_job_id(self) -> None:
-        self.assertEqual(_parse_track_id("a" * 32), ("job", "a" * 32, None))
+        from api import main
 
-    def test_provider_prefix_is_a_source(self) -> None:
-        self.assertEqual(
-            _parse_track_id("soundcloud:user/track"),
-            ("source", "soundcloud", "user/track"),
-        )
-
-    def test_bare_id_defaults_to_youtube(self) -> None:
-        self.assertEqual(_parse_track_id("dQw4w9WgXcQ"), ("source", "youtube", "dQw4w9WgXcQ"))
-
-    def test_unknown_prefix_falls_back_to_youtube(self) -> None:
-        self.assertEqual(_parse_track_id("spotify:abc"), ("source", "youtube", "spotify:abc"))
+        with patch.object(main, "get_job") as get_job:
+            for track_id in ("dQw4w9WgXcQ", "soundcloud:user/track", "youtube:dQw4w9WgXcQ"):
+                self.assertIsNone(main._listen_card(track_id), track_id)
+        get_job.assert_not_called()
 
 
 class TrackCardTests(unittest.TestCase):

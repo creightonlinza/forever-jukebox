@@ -211,7 +211,7 @@ describe("TopTracksPanel", () => {
         topSongsTab: "favorites",
         favorites: [
           {
-            uniqueSongId: "fav1",
+            uniqueSongId: "a3f3c0dc73c6476c9db95c227f9206f2",
             title: "Alpha",
             artist: "Zed",
             duration: null,
@@ -234,6 +234,12 @@ describe("TopTracksPanel", () => {
         (row) => row.querySelector("a")?.textContent?.trim(),
       );
     expect(rows()).toEqual(["Alpha", "Beta tune"]);
+    // Listen links carry job ids only, so a source-id favorite gets no link.
+    const links = Array.from(document.querySelectorAll(".favorite-row a"));
+    expect(links.map((link) => link.getAttribute("href")?.split("?")[0] ?? null)).toEqual([
+      expect.stringMatching(/\/listen\/a3f3c0dc73c6476c9db95c227f9206f2$/),
+      null,
+    ]);
 
     // sort by title desc
     await userEvent.click(screen.getByText("Title"));
@@ -250,7 +256,7 @@ describe("TopTracksPanel", () => {
     // select a row
     await userEvent.click(screen.getByText("Alpha"));
     expect(h.selectFavorite).toHaveBeenCalledWith(
-      "fav1",
+      "a3f3c0dc73c6476c9db95c227f9206f2",
       "youtube",
     );
 
@@ -258,7 +264,7 @@ describe("TopTracksPanel", () => {
     await userEvent.click(
       screen.getByLabelText("Remove Alpha from Favorites"),
     );
-    expect(h.removeFavoriteWithToast).toHaveBeenCalledWith("fav1");
+    expect(h.removeFavoriteWithToast).toHaveBeenCalledWith("a3f3c0dc73c6476c9db95c227f9206f2");
   });
 
   it("keeps the favorites sort across unmount and remount", async () => {

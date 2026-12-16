@@ -34,6 +34,7 @@ import {
   type TopSongsListState,
   type TopSongsListTabId,
 } from "../store";
+import { isLikelyJobId } from "../identity";
 import { urlForTrack } from "../tabs";
 import { showToast } from "../ui";
 import {
@@ -448,12 +449,17 @@ function FavoritesList({ query }: { query: string }) {
             >
               <td className="favorite-title-cell">
                 <a
-                  href={urlForTrack(
-                    item.uniqueSongId,
-                    window.location.href,
-                    item.tuningParams,
-                    item.playMode,
-                  )}
+                  // Listen links carry job ids only; a source-id favorite loads on click.
+                  href={
+                    isLikelyJobId(item.uniqueSongId)
+                      ? urlForTrack(
+                          item.uniqueSongId,
+                          window.location.href,
+                          item.tuningParams,
+                          item.playMode,
+                        )
+                      : undefined
+                  }
                   data-favorite-id={item.uniqueSongId}
                   data-source-type={sourceType}
                   onClick={(event) => {

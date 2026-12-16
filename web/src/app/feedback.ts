@@ -1,4 +1,4 @@
-import { getCurrentTrackId, useAppStore } from "./store";
+import { getCurrentJobId, useAppStore } from "./store";
 import { urlForTrack } from "./tabs";
 
 // In-app feedback posts straight to the instance's Google Form. Other clients
@@ -54,7 +54,7 @@ function hostSummary(): string {
   if (typeof location === "undefined") {
     return "";
   }
-  const trackId = getCurrentTrackId();
+  const trackId = getCurrentJobId();
   if (!trackId) {
     return location.origin;
   }
