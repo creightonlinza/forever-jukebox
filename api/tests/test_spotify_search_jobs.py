@@ -24,6 +24,8 @@ class SpotifySearchJobTest(unittest.TestCase):
         db_patch = patch.object(search_routes, "DB_PATH", self.db_path)
         db_patch.start()
         self.addCleanup(db_patch.stop)
+        search_routes.clear_search_cache()
+        self.addCleanup(search_routes.clear_search_cache)
 
     def _search(self, items: list[dict]) -> list[dict]:
         with patch.object(search_routes, "search_spotify_tracks", return_value=items):

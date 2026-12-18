@@ -2,20 +2,33 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from fastapi import APIRouter, BackgroundTasks, File, Header, HTTPException, Query, UploadFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    UploadFile,
+)
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from ..admin_auth import (
     ADMIN_KEY_HEADER,
+    DELETE_TOKEN_HEADER,
     admin_key_configured,
     admin_key_matches,
+    delete_token_for,
+    delete_token_matches,
     require_admin_key,
 )
 from ..db import (
@@ -25,6 +38,7 @@ from ..db import (
     delete_job,
     delete_track_report,
     get_job,
+    list_downloading_job_ids,
     get_job_by_source,
     get_job_by_source_url,
     get_job_by_track,
@@ -53,19 +67,26 @@ from ..models import (
     TopSongsResponse,
     TrackReportRequest,
 )
+from ..body_limit import UPLOADS_DISABLED_DETAIL
 from ..paths import DB_PATH, STORAGE_ROOT
+from ..rate_limit import rate_limit
 from ..route_responses import error_responses
 from ..storage import get_store
 from .jobs_runtime import (
+    download_active,
+    YOUTUBE_ID_RE,
     ALLOWED_UPLOAD_EXTS,
     ANALYSIS_MISSING_MESSAGE,
     delete_job_artifacts,
     download_source_audio,
+    queue_download,
+    submit_download,
     error_code_for,
     fallback_source_url_for_source_id,
     is_retryable_download_error,
     is_terminal_job_failure,
     log_event,
+    logger,
     max_upload_bytes,
     message_for_progress,
     normalize_job_error,
@@ -115,6 +136,7 @@ def _recycle_stalled_job(job, background_tasks: BackgroundTasks):
     owner = recycle_job(job)
     if owner is not None:
         background_tasks.add_task(
+            queue_download,
             download_source_audio,
             job.id,
             source_url,
@@ -128,6 +150,38 @@ def _recycle_stalled_job(job, background_tasks: BackgroundTasks):
             result="restarted_in_place",
         )
     return get_job(DB_PATH, job.id) or job
+
+
+RESUME_DELAY_S = 30
+RESUME_MAX_AGE_S = 60 * 60
+
+
+def resume_interrupted_downloads() -> None:
+    """Restarts recent downloads a previous process left unfinished, including queued ones."""
+    tasks = BackgroundTasks()
+    now = datetime.now(timezone.utc)
+    for job_id in list_downloading_job_ids(DB_PATH):
+        if download_active(job_id):
+            continue
+        job = get_job(DB_PATH, job_id)
+        updated_at = parse_timestamp(job.updated_at) if job is not None else None
+        if updated_at is None:
+            continue
+        if updated_at.tzinfo is None:
+            updated_at = updated_at.replace(tzinfo=timezone.utc)
+        if (now - updated_at).total_seconds() <= RESUME_MAX_AGE_S:
+            _recycle_stalled_job(job, tasks)
+    for task in tasks.tasks:
+        submit_download(*task.args)
+
+
+def resume_interrupted_downloads_later() -> None:
+    # Waits for the YouTube token provider, which starts after the API binds its port.
+    time.sleep(RESUME_DELAY_S)
+    try:
+        resume_interrupted_downloads()
+    except Exception:
+        logger.exception("Resuming interrupted downloads failed")
 
 
 def _source_url_for_job(job) -> str | None:
@@ -202,6 +256,7 @@ def _restart_retryable_failed_job(
     if owner:
         delete_job_artifacts(job.id, storage_root=STORAGE_ROOT)
         background_tasks.add_task(
+            queue_download,
             download_source_audio,
             job.id,
             source_url,
@@ -310,7 +365,7 @@ def _create_source_job(
         source_url=source_url,
     )
     background_tasks.add_task(
-        download_source_audio, job_id, source_url, source_provider, owner
+        queue_download, download_source_audio, job_id, source_url, source_provider, owner
     )
     response_source_id = source_id if source_provider == "youtube" else None
     response_payload = AnalysisStartResponse(
@@ -320,6 +375,7 @@ def _create_source_job(
         source_provider=source_provider,
         progress=None,
         message=message_for_progress("downloading", None),
+        delete_token=delete_token_for(DB_PATH, job_id),
     )
     return JSONResponse(response_payload.model_dump(), status_code=202)
 
@@ -398,6 +454,7 @@ def _attempt_auto_repair(
             refreshed_job = get_job(DB_PATH, job.id)
             return refreshed_job or job
         background_tasks.add_task(
+            queue_download,
             download_source_audio,
             job.id,
             source_url,
@@ -493,7 +550,11 @@ def get_analysis(job_id: str, background_tasks: BackgroundTasks) -> JSONResponse
     return _response_with_auto_repair(job, background_tasks)
 
 
-@router.post("/api/jobs/{job_id}/retry", responses=error_responses(404))
+@router.post(
+    "/api/jobs/{job_id}/retry",
+    responses=error_responses(404, 429),
+    dependencies=[Depends(rate_limit("retry", 5))],
+)
 def retry_job_by_id(job_id: str, background_tasks: BackgroundTasks) -> JSONResponse:
     job = get_job(DB_PATH, job_id)
     if not job:
@@ -506,7 +567,11 @@ def retry_job_by_id(job_id: str, background_tasks: BackgroundTasks) -> JSONRespo
     return _response_with_auto_repair(job, background_tasks)
 
 
-@router.post("/api/analysis/youtube", responses=error_responses(400, 422))
+@router.post(
+    "/api/analysis/youtube",
+    responses=error_responses(400, 422, 429),
+    dependencies=[Depends(rate_limit("jobs", 10))],
+)
 def create_analysis_youtube(
     background_tasks: BackgroundTasks,
     payload: AnalysisYoutubeRequest,
@@ -514,6 +579,8 @@ def create_analysis_youtube(
     youtube_id = payload.youtube_id.strip()
     if not youtube_id:
         raise HTTPException(status_code=400, detail="youtube_id is required")
+    if not YOUTUBE_ID_RE.fullmatch(youtube_id):
+        raise HTTPException(status_code=400, detail="Invalid YouTube ID")
     source_url = source_url_from_source_id("youtube", youtube_id)
     if not source_url:
         raise HTTPException(status_code=400, detail="Invalid YouTube ID")
@@ -522,7 +589,8 @@ def create_analysis_youtube(
     duration_s = None
 
     max_track_length_min = env_positive_float("MAX_TRACK_LENGTH")
-    if max_track_length_min is not None:
+    # A known video is reused, so it needs no YouTube metadata request.
+    if max_track_length_min is not None and not get_job_by_source(DB_PATH, "youtube", youtube_id):
         try:
             duration_s = resolve_source_info(source_url).duration_s
         except Exception:
@@ -538,7 +606,11 @@ def create_analysis_youtube(
     )
 
 
-@router.post("/api/analysis/url", responses=error_responses(400, 403, 422, 500))
+@router.post(
+    "/api/analysis/url",
+    responses=error_responses(400, 403, 422, 429, 500),
+    dependencies=[Depends(rate_limit("jobs", 10))],
+)
 def create_analysis_url(
     background_tasks: BackgroundTasks,
     payload: AnalysisUrlRequest,
@@ -591,10 +663,14 @@ def create_analysis_url(
     )
 
 
-@router.post("/api/upload", responses=error_responses(400, 403, 413, 422, 500))
+@router.post(
+    "/api/upload",
+    responses=error_responses(400, 403, 413, 422, 429, 500),
+    dependencies=[Depends(rate_limit("jobs", 10))],
+)
 async def upload_audio(file: UploadFile = File(...)) -> JSONResponse:
     if not env_flag("ALLOW_USER_UPLOAD"):
-        raise HTTPException(status_code=403, detail="User uploads are disabled")
+        raise HTTPException(status_code=403, detail=UPLOADS_DISABLED_DETAIL)
     if not file.filename:
         raise HTTPException(status_code=400, detail="Missing filename")
     ext = Path(file.filename).suffix.lower()
@@ -664,18 +740,22 @@ async def upload_audio(file: UploadFile = File(...)) -> JSONResponse:
         source="upload",
     )
     job = get_job(DB_PATH, job_id)
-    if job:
-        return _job_response(job)
     response_payload = AnalysisStartResponse(
         id=job_id,
         status="queued",
+        source_provider="upload",
         progress=None,
-        message="Queued • Next in line",
+        message=_queued_message(job) if job else "Queued • Next in line",
+        delete_token=delete_token_for(DB_PATH, job_id),
     )
     return JSONResponse(response_payload.model_dump(), status_code=202)
 
 
-@router.post("/api/plays/{job_id}", responses=error_responses(404))
+@router.post(
+    "/api/plays/{job_id}",
+    responses=error_responses(404, 429),
+    dependencies=[Depends(rate_limit("plays", 30))],
+)
 def increment_play_count(job_id: str) -> JSONResponse:
     play_count = increment_job_plays(DB_PATH, job_id)
     if play_count is None:
@@ -826,6 +906,7 @@ def get_job_by_track_match(
 def delete_job_by_id(
     job_id: str,
     admin_key: str | None = Header(None, alias=ADMIN_KEY_HEADER),
+    delete_token: str | None = Header(None, alias=DELETE_TOKEN_HEADER),
 ) -> JSONResponse:
     job = get_job(DB_PATH, job_id)
     if not job:
@@ -833,6 +914,9 @@ def delete_job_by_id(
 
     is_admin_delete = admin_key_matches(admin_key)
     if not is_admin_delete:
+        # Only the client that created the job holds its token.
+        if not delete_token_matches(DB_PATH, job_id, delete_token):
+            raise HTTPException(status_code=403, detail="Invalid delete token")
         created_at = parse_timestamp(job.created_at)
         completion_time = None
         if job.status == "complete":

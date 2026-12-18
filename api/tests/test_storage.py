@@ -20,6 +20,7 @@ from unittest.mock import patch
 from api import storage
 from fastapi import BackgroundTasks, UploadFile
 
+from api.admin_auth import delete_token_for
 from api.db import create_job, get_job, init_db
 from api.routes import jobs, jobs_runtime, media
 from api.storage import LocalStore, S3Store, get_store
@@ -477,6 +478,26 @@ class S3IngestTests(unittest.TestCase):
         self.assertEqual(self.client.objects["audio/job1"]["Metadata"], {"ext": ".webm"})
         self.assertTrue((self.store.audio_dir() / "job1.webm").exists())
 
+    def test_download_stores_cleaned_metadata_title_and_artist(self) -> None:
+        create_job(self.db_path, "job1", status="downloading", source_provider="youtube", source_id="abc")
+        info = {"title": "Mr. Brightside", "uploader": "A\u202eB"}
+
+        class MetadataYoutubeDL(FakeYoutubeDL):
+            def extract_info(self, url: str, download: bool = False) -> dict:
+                return {**super().extract_info(url, download), **info}
+
+        with patch("yt_dlp.YoutubeDL", MetadataYoutubeDL):
+            jobs_runtime.download_source_audio("job1", "https://youtu.be/abc", "youtube")
+
+        job = get_job(self.db_path, "job1")
+        self.assertEqual((job.track_title, job.track_artist), ("Mr. Brightside", "AB"))
+
+        create_job(self.db_path, "job2", status="downloading", source_provider="youtube", source_id="abd")
+        info = {"title": "\u202e\u202e"}
+        with patch("yt_dlp.YoutubeDL", MetadataYoutubeDL):
+            jobs_runtime.download_source_audio("job2", "https://youtu.be/abd", "youtube")
+        self.assertEqual(get_job(self.db_path, "job2").track_title, "Untitled")
+
     def test_download_fails_job_when_upload_fails(self) -> None:
         create_job(self.db_path, "job1", status="downloading", source_provider="youtube", source_id="abc")
         self.client.upload_file = _failing
@@ -494,7 +515,10 @@ class S3IngestTests(unittest.TestCase):
 
         response = asyncio.run(jobs.upload_audio(upload))
 
-        job_id = json.loads(response.body)["id"]
+        body = json.loads(response.body)
+        job_id = body["id"]
+        self.assertEqual(body["source_provider"], "upload")
+        self.assertEqual(body["delete_token"], delete_token_for(self.db_path, job_id))
         self.assertEqual(get_job(self.db_path, job_id).status, "queued")
         obj = self.client.objects[f"audio/{job_id}"]
         self.assertEqual((obj["body"], obj["ContentType"]), (b"mp3 bytes", "audio/mpeg"))

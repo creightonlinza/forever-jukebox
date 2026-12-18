@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
+import time
+from collections import OrderedDict
+from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from ..db import get_job_by_track
 from ..models import SearchResponse, SpotifyItem, SpotifySearchResponse
+from ..rate_limit import rate_limit
 from ..route_responses import error_responses
 from ..paths import DB_PATH
 from ..settings import load_settings
@@ -21,6 +26,36 @@ settings = load_settings()
 MAX_SEARCH_QUERY_CHARS = 100
 ERROR_YOUTUBE_SEARCH = "YouTube is unavailable. Please try again."
 ERROR_SPOTIFY_SEARCH = "Spotify is unavailable. Please try again."
+SEARCH_CACHE_TTL_S = 600.0
+SEARCH_CACHE_MAX_ENTRIES = 500
+
+_search_cache: OrderedDict[tuple[Any, ...], tuple[float, list[dict[str, Any]]]] = OrderedDict()
+_search_cache_lock = threading.Lock()
+
+
+def _cached_search(key: tuple[Any, ...], search) -> list[dict[str, Any]]:
+    """Repeat searches within the TTL reuse stored results and skip the upstream request."""
+    now = time.monotonic()
+    with _search_cache_lock:
+        hit = _search_cache.get(key)
+        if hit is not None and hit[0] > now:
+            _search_cache.move_to_end(key)
+            return hit[1]
+    items = search()
+    # An empty result can be a soft upstream block, so it is not kept.
+    if not items:
+        return items
+    with _search_cache_lock:
+        _search_cache[key] = (now + SEARCH_CACHE_TTL_S, items)
+        _search_cache.move_to_end(key)
+        while len(_search_cache) > SEARCH_CACHE_MAX_ENTRIES:
+            _search_cache.popitem(last=False)
+    return items
+
+
+def clear_search_cache() -> None:
+    with _search_cache_lock:
+        _search_cache.clear()
 
 
 def _search_failure(status_code: int, detail: str, exc: Exception) -> HTTPException:
@@ -37,14 +72,21 @@ def _normalize_search_query(raw: str) -> str:
     return cleaned[:MAX_SEARCH_QUERY_CHARS]
 
 
-@router.get("/api/search/youtube", responses=error_responses(400, 500, 502))
+@router.get(
+    "/api/search/youtube",
+    responses=error_responses(400, 429, 500, 502),
+    dependencies=[Depends(rate_limit("youtube_search", 20))],
+)
 def search_youtube(
     q: str = Query(..., min_length=1),
     target_duration: float | None = Query(None, ge=0),
 ) -> JSONResponse:
     query = _normalize_search_query(q)
     try:
-        items = search_youtube_ytdlp(query, settings.youtube_search_limit, target_duration)
+        items = _cached_search(
+            ("youtube", query.casefold(), target_duration),
+            lambda: search_youtube_ytdlp(query, settings.youtube_search_limit, target_duration),
+        )
         payload = SearchResponse(items=items)
         return JSONResponse(payload.model_dump(), status_code=200)
     except RuntimeError as exc:
@@ -69,11 +111,18 @@ def _with_existing_job(item: dict) -> dict:
     return {**item, "job_id": job.id, "source_provider": job.source_provider}
 
 
-@router.get("/api/search/spotify", responses=error_responses(400, 502))
+@router.get(
+    "/api/search/spotify",
+    responses=error_responses(400, 429, 502),
+    dependencies=[Depends(rate_limit("spotify_search", 30))],
+)
 def search_spotify(q: str = Query(..., min_length=1)) -> JSONResponse:
     query = _normalize_search_query(q)
     try:
-        items = search_spotify_tracks(query, settings, settings.search_limit)
+        items = _cached_search(
+            ("spotify", query.casefold()),
+            lambda: search_spotify_tracks(query, settings, settings.search_limit),
+        )
     except Exception as exc:
         raise _search_failure(502, ERROR_SPOTIFY_SEARCH, exc) from exc
     payload = SpotifySearchResponse(items=[SpotifyItem(**_with_existing_job(item)) for item in items])

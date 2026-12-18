@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing import Literal
+
+from .utils import clean_track_text
+
+FAVORITE_ID_MAX_LENGTH = 200
 
 
 class JobBase(BaseModel):
@@ -149,18 +153,22 @@ class AnalysisStartResponse(BaseModel):
     source_provider: str | None = None
     progress: int | None = None
     message: str | None = None
+    delete_token: str | None = None
 
 
-class AnalysisYoutubeRequest(BaseModel):
+class TrackTextRequest(BaseModel):
+    title: str | None = None
+    artist: str | None = None
+
+    _clean = field_validator("title", "artist", mode="before")(clean_track_text)
+
+
+class AnalysisYoutubeRequest(TrackTextRequest):
     youtube_id: str = Field(min_length=1)
-    title: str | None = None
-    artist: str | None = None
 
 
-class AnalysisUrlRequest(BaseModel):
+class AnalysisUrlRequest(TrackTextRequest):
     url: str = Field(min_length=1)
-    title: str | None = None
-    artist: str | None = None
 
 
 class AppConfigResponse(BaseModel):
@@ -178,7 +186,7 @@ class AppConfigResponse(BaseModel):
 
 
 class FavoriteTrack(BaseModel):
-    uniqueSongId: str
+    uniqueSongId: str = Field(max_length=FAVORITE_ID_MAX_LENGTH)
     title: str
     artist: str
     duration: float | None = None
@@ -193,6 +201,8 @@ class FavoriteTrack(BaseModel):
     # dropped rather than stored verbatim. Adding a new favorite field requires
     # adding it here too (it will otherwise be silently discarded on sync).
     model_config = ConfigDict(extra="ignore")
+
+    _clean = field_validator("title", "artist", mode="before")(clean_track_text)
 
 
 class FavoritesSyncRequest(BaseModel):
