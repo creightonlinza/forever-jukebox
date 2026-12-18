@@ -9,7 +9,8 @@ import {
   type AnalysisComplete,
 } from "./api";
 import { PENDING_STEP, type ToastOptions } from "./ui";
-import type { PlaylistTrack } from "./playlist";
+import { normalizePlaylistSourceType, type PlaylistTrack } from "./playlist";
+import { addToPlaylist } from "./playlist-actions";
 import {
   isAnalysisComplete,
   isAnalysisFailed,
@@ -112,7 +113,7 @@ export async function startYoutubeAnalysisFlow(
   useAppStore.setState({ lastSourceId: youtubeId });
   useAppStore.setState({ lastSourceProvider: "youtube" });
   deps.onTrackChange?.(youtubeId);
-  deps.updateTrackUrl(youtubeId);
+  deps.navigateToTab("play");
   await tryLoadCachedAudio(context, youtubeId);
   if (isStaleLoad(generation)) {
     return;
@@ -142,7 +143,10 @@ export async function startYoutubeAnalysisFlow(
   });
   useAppStore.setState({ lastSourceProvider: response.source_provider ?? "youtube" });
   deps.onTrackChange?.(jobId);
-  deps.updateTrackUrl(jobId);
+  // A user who left Listen stays where they are; returning to Listen shows the job URL.
+  if (useAppStore.getState().activeTabId === "play") {
+    deps.updateTrackUrl(jobId, true);
+  }
   await tryLoadCachedAudio(context, jobId);
   if (isStaleLoad(generation)) {
     return;
@@ -390,6 +394,74 @@ function selectSpotifyMatch(
   });
 }
 
+// Adds a Spotify result: by its job when one exists, else via the YouTube matches.
+function addSpotifyMatch(
+  context: AppContext,
+  deps: SearchDeps,
+  selection: {
+    name: string;
+    artist: string;
+    duration: number;
+    jobId: string | null;
+    sourceProvider: string | null;
+  },
+) {
+  const { name, artist, duration, jobId, sourceProvider } = selection;
+  if (!name || !isTrackLengthAllowed(deps, duration)) {
+    return;
+  }
+  if (jobId) {
+    addToPlaylist(
+      {
+        id: jobId,
+        sourceType: normalizePlaylistSourceType(sourceProvider),
+        title: name,
+        artist,
+        duration: Number.isFinite(duration) ? duration : null,
+      },
+      "search",
+    );
+    return;
+  }
+  if (!Number.isFinite(duration)) {
+    deps.showToast(i18n.t("search.noDuration"), { icon: "error", tone: "error" });
+    return;
+  }
+  showYoutubeMatches(context, deps, name, artist, duration).catch((err) => {
+    setSearchMessage(() =>
+      i18n.t("search.youtubeSearchFailed", { error: formatErrorForDisplay(err) }),
+    );
+    setSearchHint(DEFAULT_SEARCH_HINT);
+  });
+}
+
+// Queues a YouTube match without analyzing it; the playlist load starts the job.
+// The Spotify name and artist are kept so the job later matches Spotify results.
+function addYoutubeMatch(
+  context: AppContext,
+  deps: SearchDeps,
+  selection: { youtubeId: string; name: string; artist: string; duration: number },
+) {
+  const { youtubeId, name, artist, duration } = selection;
+  if (!youtubeId || !isTrackLengthAllowed(deps, duration)) {
+    return;
+  }
+  const added = addToPlaylist(
+    {
+      id: youtubeId,
+      sourceType: "youtube",
+      title: name,
+      artist,
+      duration: Number.isFinite(duration) ? duration : null,
+      queued: true,
+    },
+    "search",
+  );
+  if (added) {
+    resetSearchUI(context);
+  }
+}
+
 // Module singleton: init registers the search flow's runtime (context +
 // deps) so SearchPanel calls these without the bridge prop. (Phase 4)
 let searchContext: AppContext | null = null;
@@ -428,4 +500,29 @@ export function selectYoutube(selection: {
     return;
   }
   selectYoutubeMatch(searchContext, searchDeps, selection);
+}
+
+export function addSpotify(selection: {
+  name: string;
+  artist: string;
+  duration: number;
+  jobId: string | null;
+  sourceProvider: string | null;
+}): void {
+  if (!searchContext || !searchDeps) {
+    return;
+  }
+  addSpotifyMatch(searchContext, searchDeps, selection);
+}
+
+export function addYoutube(selection: {
+  youtubeId: string;
+  name: string;
+  artist: string;
+  duration: number;
+}): void {
+  if (!searchContext || !searchDeps) {
+    return;
+  }
+  addYoutubeMatch(searchContext, searchDeps, selection);
 }

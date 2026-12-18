@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { useAppStore } from "../../store";
+import { hasFailedTrackLoad, useAppStore } from "../../store";
 import {
   clearPlaylist,
   movePlaylistIndex,
@@ -56,6 +56,7 @@ export function PlaylistModal() {
   const { t } = useTranslation();
   const open = useAppStore((s) => s.playlistModalOpen);
   const playlist = useAppStore((s) => s.playlist);
+  const currentFailed = useAppStore(hasFailedTrackLoad);
   const close = () => useAppStore.setState({ playlistModalOpen: false });
   const isEmpty = playlist.tracks.length === 0;
   const canReorder = playlist.tracks.length > 1;
@@ -296,7 +297,7 @@ export function PlaylistModal() {
                       type="button"
                       className="playlist-select"
                       data-playlist-index={index}
-                      disabled={isCurrent}
+                      disabled={isCurrent && !currentFailed}
                       onClick={() =>
                         selectPlaylistIndex(index)
                       }

@@ -64,24 +64,31 @@ describe("submitFeedback", () => {
   });
 
   it("sends the listen URL with tuning as host when a track is in context", async () => {
-    useAppStore.setState({ lastTrackId: "abc 123", tuningParams: "thresh=40&d=1,2" });
+    useAppStore.setState({ lastTrackId: "a3f3c0dc73c6476c9db95c227f9206f2", tuningParams: "thresh=40&d=1,2" });
     await submitFeedback("hi");
     const params = new URLSearchParams(lastCall().body);
     expect(params.get(HOST_ENTRY)).toBe(
-      `${ORIGIN}/listen/abc%20123?thresh=40&d=1,2`,
+      `${ORIGIN}/listen/a3f3c0dc73c6476c9db95c227f9206f2?thresh=40&d=1,2`,
     );
+  });
+
+  it("sends the origin as host while the track has no job yet", async () => {
+    useAppStore.setState({ lastTrackId: "dQw4w9WgXcQ", lastJobId: null });
+    await submitFeedback("hi");
+    const params = new URLSearchParams(lastCall().body);
+    expect(params.get(HOST_ENTRY)).toBe(ORIGIN);
   });
 
   it("sends the play mode in place of tuning outside jukebox mode", async () => {
     useAppStore.setState({
-      lastTrackId: "abc",
+      lastTrackId: "a3f3c0dc73c6476c9db95c227f9206f2",
       tuningParams: "thresh=40",
       playMode: "autocanonizer",
     });
     await submitFeedback("hi");
     const params = new URLSearchParams(lastCall().body);
     expect(params.get(HOST_ENTRY)).toBe(
-      `${ORIGIN}/listen/abc?mode=autocanonizer`,
+      `${ORIGIN}/listen/a3f3c0dc73c6476c9db95c227f9206f2?mode=autocanonizer`,
     );
   });
 

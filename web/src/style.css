@@ -1291,6 +1291,7 @@ button.is-loading::after {
   color: var(--accent);
   text-decoration: none;
   font-weight: 600;
+  cursor: pointer;
 }
 
 .favorite-row a:hover {
@@ -1361,6 +1362,23 @@ body.playlist-add-enabled .favorite-row:hover .playlist-add-button,
 body.playlist-add-enabled .favorite-row:focus-within .playlist-add-button {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* Without hover (touch screens) add buttons stay visible. */
+@media (hover: none) {
+  body.playlist-add-enabled .playlist-add-button {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.search-item .playlist-add-button {
+  flex: 0 0 auto;
+}
+
+/* Outranks the muted .search-item span text style. */
+.search-item .playlist-add-icon {
+  font-size: 20px;
 }
 
 .playlist-add-button:hover {

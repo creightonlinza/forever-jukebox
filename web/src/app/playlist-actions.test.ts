@@ -285,6 +285,22 @@ describe("playlist handlers", () => {
     ]);
   });
 
+  it("names the replaced playlist item in a toast", () => {
+    createDeps({
+      playlist: { tracks: [track("a"), track("b")], currentIndex: 1 },
+    } as Partial<AppState>);
+    handleNormalTrackSelected(track("outside"));
+    expect(showToast).toHaveBeenCalledWith("Replaced Track b in playlist", { icon: "swap_horiz" });
+
+    vi.mocked(showToast).mockClear();
+    handleNormalTrackSelected(track("outside"));
+    expect(showToast).not.toHaveBeenCalled();
+
+    createDeps({ playlist: { tracks: [track("solo")], currentIndex: 0 } } as Partial<AppState>);
+    handleNormalTrackSelected(track("next"));
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
   it("loads playlist items with playlist load options and blocks while busy", async () => {
     const deps = createDeps({
       playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },
@@ -317,18 +333,21 @@ describe("playlist handlers", () => {
       },
     } as Partial<AppState>);
 
+    setWindowUrl("http://localhost/listen?jb=1&thresh=25");
     await loadPlaylistIndex(1);
 
     expect(useAppStore.getState().playlist.tracks[0]?.tuningParams).toBe(
       "jb=1&thresh=25",
     );
     expect(useAppStore.getState().tuningParams).toBe("lg=1");
-    expect(window.location.search).toBe("?lg=1");
+    expect(useAppStore.getState().navigationRequest?.to).toBe("/listen?lg=1");
+    // The previous track's history entry keeps its tuning.
+    expect(window.location.search).toBe("?jb=1&thresh=25");
 
     await loadPlaylistIndex(0);
 
     expect(useAppStore.getState().tuningParams).toBe("jb=1&thresh=25");
-    expect(window.location.search).toBe("?jb=1&thresh=25");
+    expect(useAppStore.getState().navigationRequest?.to).toBe("/listen?jb=1&thresh=25");
   });
 
   it("uses defaults when skipping to a playlist track without saved tuning", async () => {
@@ -338,13 +357,14 @@ describe("playlist handlers", () => {
       playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },
     } as Partial<AppState>);
 
+    setWindowUrl("http://localhost/listen?jb=1&thresh=25");
     await loadPlaylistIndex(1);
 
     expect(useAppStore.getState().playlist.tracks[0]?.tuningParams).toBe(
       "jb=1&thresh=25",
     );
     expect(useAppStore.getState().tuningParams).toBeNull();
-    expect(window.location.search).toBe("");
+    expect(useAppStore.getState().navigationRequest?.to).toBe("/listen");
   });
 
   it("does not snapshot temporary tuning over a favorite's saved tuning", async () => {
@@ -376,7 +396,7 @@ describe("playlist handlers", () => {
     await loadPlaylistIndex(0);
 
     expect(useAppStore.getState().tuningParams).toBe("jb=1");
-    expect(window.location.search).toBe("?jb=1");
+    expect(useAppStore.getState().navigationRequest?.to).toBe("/listen?jb=1");
   });
 
   it("does not snapshot temporary jukebox tuning over an autocanonizer favorite mode", async () => {
@@ -446,11 +466,77 @@ describe("playlist handlers", () => {
     useAppStore.setState({ playlistModalOpen: true });
     createDeps({
       playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },
+      audioLoaded: true,
+      analysisLoaded: true,
     } as Partial<AppState>);
     await loadPlaylistIndex(0, { closeModal: true });
 
     expect(loadTrackById).not.toHaveBeenCalled();
     expect(useAppStore.getState().playlistModalOpen).toBe(true);
+  });
+
+  it("puts only job ids into the listen URL", async () => {
+    const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
+    createDeps({
+      playlist: { tracks: [track(jobId), track("yt-b"), track("sc-c", "soundcloud")], currentIndex: 0 },
+      audioLoaded: true,
+      analysisLoaded: true,
+    } as Partial<AppState>);
+
+    const path = () => useAppStore.getState().navigationRequest?.to.split("?")[0];
+    expect(await loadPlaylistIndex(1)).toBe(true);
+    expect(path()).toBe("/listen");
+    expect(await loadPlaylistIndex(2)).toBe(true);
+    expect(path()).toBe("/listen");
+    expect(await loadPlaylistIndex(0)).toBe(true);
+    expect(path()).toBe(`/listen/${jobId}`);
+  });
+
+  it("loads the current playlist item again after its load failed", async () => {
+    createDeps({
+      playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },
+      lastTrackId: "a",
+      audioLoaded: false,
+      analysisLoaded: false,
+      loadingStep: null,
+    } as Partial<AppState>);
+    selectPlaylistIndex(0);
+    await vi.waitFor(() => expect(loadTrackById).toHaveBeenCalledTimes(1));
+
+    expect(vi.mocked(loadTrackById).mock.calls[0][2]).toBe("a");
+    expect(useAppStore.getState().playlist.currentIndex).toBe(0);
+  });
+
+  it("keeps the stored tuning and mode of an entry whose load failed", async () => {
+    const tuned = { ...track("a"), tuningParams: "jb=1", playMode: "autocanonizer" as const };
+    createDeps({
+      playlist: { tracks: [tuned, track("b")], currentIndex: 0 },
+      lastTrackId: "a",
+      playMode: "jukebox",
+      audioLoaded: false,
+      analysisLoaded: false,
+      loadingStep: null,
+    } as Partial<AppState>);
+    selectPlaylistIndex(1);
+    await vi.waitFor(() => expect(loadTrackById).toHaveBeenCalledTimes(1));
+
+    const stored = useAppStore.getState().playlist.tracks[0];
+    expect(stored.tuningParams).toBe("jb=1");
+    expect(stored.playMode).toBe("autocanonizer");
+  });
+
+  it("does not restart the current playlist item while it is still loading", async () => {
+    createDeps({
+      playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },
+      lastTrackId: "a",
+      audioLoaded: false,
+      analysisLoaded: false,
+      loadingStep: { task: "track", activeId: "fetching", progress: null },
+    } as Partial<AppState>);
+    selectPlaylistIndex(0);
+    await loadPlaylistIndex(0);
+
+    expect(loadTrackById).not.toHaveBeenCalled();
   });
 
   it("closes the playlist modal immediately after selecting a playlist item", async () => {

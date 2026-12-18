@@ -219,6 +219,7 @@ def _create_schema(conn: sqlite3.Connection) -> None:
         "WHERE source_url IS NOT NULL"
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_sources_play ON sources(play_count DESC, updated_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sources_track ON sources(track_title, track_artist)")
 
 
 def _is_current_schema(conn: sqlite3.Connection) -> bool:

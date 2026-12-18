@@ -14,6 +14,8 @@ export type PlaylistTrack = {
   // Play mode to load this track in. Absent means jukebox (the default), so
   // previously saved playlists and search/top tracks need no data migration.
   playMode?: PlayMode;
+  // Added from search before analysis: its job is created when it is played.
+  queued?: true;
 };
 
 export type PlaylistState = {
@@ -76,6 +78,19 @@ export function hasActivePlaylistControls(playlist: PlaylistState) {
   return hasPlaylistControls(playlist) && isPlaylistActive(playlist);
 }
 
+// Title of the active entry a replace would drop; null outside a 2+ track playlist.
+export function replacedPlaylistTrackTitle(
+  playlist: PlaylistState,
+  track: Pick<PlaylistTrack, "id">,
+): string | null {
+  if (!hasActivePlaylistControls(playlist)) {
+    return null;
+  }
+  // Ids are unique across sources; a source type can differ for the same job.
+  const current = playlist.tracks[playlist.currentIndex];
+  return current.id === track.id ? null : current.title;
+}
+
 export function canMovePlaylistPrevious(playlist: PlaylistState) {
   return hasActivePlaylistControls(playlist) && playlist.currentIndex > 0;
 }
@@ -119,6 +134,9 @@ function normalizePlaylistTrack(track: PlaylistTrack): PlaylistTrack | null {
   const playMode = storedPlayMode(track.playMode ?? "jukebox");
   if (playMode) {
     normalized.playMode = playMode;
+  }
+  if (track.queued === true) {
+    normalized.queued = true;
   }
   return normalized;
 }
@@ -344,6 +362,10 @@ function normalizePlaylistTracks(tracks: PlaylistTrack[]) {
     normalized.push(item);
   }
   return normalized;
+}
+
+export function normalizePlaylistSourceType(value: unknown): PlaylistSourceType {
+  return isPlaylistSourceType(value) ? value : "youtube";
 }
 
 function isPlaylistSourceType(value: unknown): value is PlaylistSourceType {

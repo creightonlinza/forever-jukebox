@@ -35,7 +35,7 @@ import {
   advancePlaylistOnAutocanonizerEnded,
   getAttachedAppContext,
 } from "./runtime";
-import { getCurrentTrackId, useAppStore } from "./store";
+import { getCurrentJobId, useAppStore } from "./store";
 import {
   getTuningParamsFromEngine,
   serializeParams,
@@ -636,7 +636,7 @@ export function copyShortUrl(): void {
     if (!context) {
       return;
     }
-    const trackId = useAppStore.getState().lastTrackId ?? useAppStore.getState().lastJobId;
+    const trackId = getCurrentJobId();
     if (!trackId) {
       setAnalysisStatus(
         context,
@@ -728,7 +728,7 @@ export function setPlayMode(mode: PlayMode): void {
     maybePrepareWubMachine(context);
     syncExtrasPopup(useAppStore.getState().selectedEdge);
     if (useAppStore.getState().activeTabId === "play") {
-      const currentId = getCurrentTrackId();
+      const currentId = getCurrentJobId();
       if (currentId) {
         useAppStore
           .getState()

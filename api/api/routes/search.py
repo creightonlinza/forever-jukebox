@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import threading
 import time
 from collections import OrderedDict
@@ -10,13 +11,15 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
+from ..db import get_job_by_track
 from ..models import SearchResponse, SpotifyItem, SpotifySearchResponse
 from ..rate_limit import rate_limit
 from ..route_responses import error_responses
+from ..paths import DB_PATH
 from ..settings import load_settings
 from ..spotify import search_spotify_tracks
 from ..youtube import search_youtube_ytdlp
-from .jobs_runtime import log_event
+from .jobs_runtime import is_terminal_job_failure, log_event, should_recycle_job
 
 router = APIRouter()
 settings = load_settings()
@@ -92,6 +95,22 @@ def search_youtube(
         raise _search_failure(502, ERROR_YOUTUBE_SEARCH, exc) from exc
 
 
+def _with_existing_job(item: dict) -> dict:
+    """Marks a result whose title and artist already have a usable job (read-only)."""
+    title, artist = item.get("name"), item.get("artist")
+    if not title or not artist:
+        return item
+    try:
+        job = get_job_by_track(DB_PATH, title, artist)
+    except sqlite3.Error as exc:
+        log_event("spotify_job_lookup_failed", error=str(exc))
+        return item
+    # A stalled download is restarted only by the select path, so it is not marked.
+    if not job or is_terminal_job_failure(job) or should_recycle_job(job):
+        return item
+    return {**item, "job_id": job.id, "source_provider": job.source_provider}
+
+
 @router.get(
     "/api/search/spotify",
     responses=error_responses(400, 429, 502),
@@ -106,5 +125,5 @@ def search_spotify(q: str = Query(..., min_length=1)) -> JSONResponse:
         )
     except Exception as exc:
         raise _search_failure(502, ERROR_SPOTIFY_SEARCH, exc) from exc
-    payload = SpotifySearchResponse(items=[SpotifyItem(**item) for item in items])
+    payload = SpotifySearchResponse(items=[SpotifyItem(**_with_existing_job(item)) for item in items])
     return JSONResponse(payload.model_dump(), status_code=200)

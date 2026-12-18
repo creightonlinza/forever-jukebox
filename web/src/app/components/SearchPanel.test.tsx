@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
   submitSearch: vi.fn(async () => {}),
   selectSpotify: vi.fn(),
   selectYoutube: vi.fn(),
+  addSpotify: vi.fn(),
+  addYoutube: vi.fn(),
   uploadFile: vi.fn(async () => {}),
   uploadUrl: vi.fn(async () => {}),
 }));
@@ -20,6 +22,8 @@ vi.mock("../search", () => ({
   submitSearch: h.submitSearch,
   selectSpotify: h.selectSpotify,
   selectYoutube: h.selectYoutube,
+  addSpotify: h.addSpotify,
+  addYoutube: h.addYoutube,
 }));
 vi.mock("../upload", () => ({
   uploadFile: h.uploadFile,
@@ -88,6 +92,66 @@ describe("SearchPanel", () => {
     });
   });
 
+  it("adds spotify results with their job, without selecting them", async () => {
+    act(() => {
+      useAppStore.setState({
+        searchResults: {
+          kind: "spotify",
+          items: [
+            { id: "a", name: "Song", artist: "Artist", duration: 200, job_id: "job-1", source_provider: "soundcloud" },
+            { id: "b", name: "Other", artist: "Artist", duration: 180 },
+          ],
+        },
+      });
+    });
+    render(<SearchPanel />);
+    const addButtons = screen.getAllByRole("button", { name: /to playlist$/ });
+    expect(addButtons).toHaveLength(2);
+    expect(addButtons[0].getAttribute("aria-label")).toBe("Add Song to playlist");
+    await userEvent.click(addButtons[0]);
+    await userEvent.click(addButtons[1]);
+    expect(h.addSpotify).toHaveBeenNthCalledWith(1, {
+      name: "Song",
+      artist: "Artist",
+      duration: 200,
+      jobId: "job-1",
+      sourceProvider: "soundcloud",
+    });
+    expect(h.addSpotify).toHaveBeenNthCalledWith(2, {
+      name: "Other",
+      artist: "Artist",
+      duration: 180,
+      jobId: null,
+      sourceProvider: null,
+    });
+    expect(h.selectSpotify).not.toHaveBeenCalled();
+  });
+
+  it("adds youtube results without selecting them", async () => {
+    act(() => {
+      useAppStore.setState({
+        searchResults: {
+          kind: "youtube",
+          items: [
+            { item: { id: "yt-match", title: "Match", duration: 123 }, name: "Song", artist: "Artist" },
+            { item: { title: "No id", duration: 99 }, name: "Song", artist: "Artist" },
+          ],
+        },
+      });
+    });
+    render(<SearchPanel />);
+    const addButtons = screen.getAllByRole("button", { name: "Add Song to playlist" });
+    expect(addButtons).toHaveLength(1);
+    await userEvent.click(addButtons[0]);
+    expect(h.addYoutube).toHaveBeenCalledWith({
+      youtubeId: "yt-match",
+      name: "Song",
+      artist: "Artist",
+      duration: 123,
+    });
+    expect(h.selectYoutube).not.toHaveBeenCalled();
+  });
+
   it("shows album art on spotify rows that have it", () => {
     act(() => {
       useAppStore.setState({
@@ -151,7 +215,7 @@ describe("SearchPanel", () => {
       });
     });
     render(<SearchPanel />);
-    const select = document.querySelector(".search-item") as HTMLButtonElement;
+    const select = document.querySelector(".search-select") as HTMLButtonElement;
     expect(select.tagName).toBe("BUTTON");
     select.focus();
     await userEvent.keyboard("{Enter}");
@@ -217,8 +281,6 @@ describe("SearchPanel", () => {
       "Open YouTube preview",
     );
     expect(screen.getByText("2:03")).toBeTruthy();
-    // no playlist add controls in search results
-    expect(document.querySelectorAll(".playlist-add-button")).toHaveLength(0);
     await userEvent.click(previewButton);
     expect(h.selectYoutube).not.toHaveBeenCalled();
     await userEvent.click(screen.getByText("Match"));

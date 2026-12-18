@@ -28,8 +28,6 @@ vi.mock("./wubmachine", () => ({
 }));
 vi.mock("../tuning", async (importActual) => ({
   ...(await importActual<typeof import("../tuning")>()),
-  clearTuningParamsFromUrl: vi.fn(),
-  getTuningParamsStringFromUrl: vi.fn(() => null),
   resetAudioModeToOff: vi.fn(),
   syncTuningParamsState: vi.fn(),
 }));
@@ -40,14 +38,26 @@ vi.mock("../playlist", async (importActual) => ({
 vi.mock("../api", async (importActual) => ({
   ...(await importActual<typeof import("../api")>()),
   fetchAnalysis: vi.fn(),
+  fetchJobBySource: vi.fn(),
+  startYoutubeAnalysis: vi.fn(),
+}));
+vi.mock("../ui", async (importActual) => ({
+  ...(await importActual<typeof import("../ui")>()),
+  showToast: vi.fn(),
 }));
 
-import { fetchAnalysis } from "../api";
+import { fetchAnalysis, fetchJobBySource, startYoutubeAnalysis } from "../api";
+import { showToast } from "../ui";
 import { readCachedTrack } from "../cache";
 import { maybePrepareInstrumentalMode } from "./instrumental";
 import { maybePrepareSwingMode } from "./swing";
 import { updateTrackInfo, updateVizVisibility } from "./status-ui";
-import { loadTrackByJobId, tryLoadCachedAudio, type PlaybackDeps } from "./track-load";
+import {
+  loadTrackById,
+  loadTrackByJobId,
+  tryLoadCachedAudio,
+  type PlaybackDeps,
+} from "./track-load";
 
 const initialStoreState = useAppStore.getState();
 const readCachedTrackMock = vi.mocked(readCachedTrack);
@@ -194,5 +204,260 @@ describe("loadTrackByJobId", () => {
 
     expect(loaded).toBe(false);
     expect(onJobMissing).not.toHaveBeenCalled();
+  });
+});
+
+describe("playlist entries queued from search", () => {
+  const jobId = "5efa4421f5924eee8aac43d997e9aa5a";
+  const queued = {
+    id: "yt-new",
+    sourceType: "youtube" as const,
+    title: "Spotify Song",
+    artist: "Spotify Artist",
+    duration: 200,
+    queued: true as const,
+  };
+  const other = { id: "job-other", sourceType: "youtube" as const, title: "Other", artist: "", duration: null };
+
+  beforeEach(() => {
+    useAppStore.setState(initialStoreState, true);
+    vi.clearAllMocks();
+    readCachedTrackMock.mockResolvedValue(null as never);
+    vi.mocked(fetchJobBySource).mockResolvedValue(null);
+    // Ends the poll loop on its first read.
+    vi.mocked(fetchAnalysis).mockResolvedValue({ id: jobId, status: "failed", error: "Video unavailable" } as never);
+    useAppStore.setState({ playlist: { tracks: [other, queued], currentIndex: 1 } });
+  });
+
+  it("creates the job with the spotify title and stores its id in the entry", async () => {
+    vi.mocked(startYoutubeAnalysis).mockResolvedValue({
+      id: jobId,
+      status: "downloading",
+      source_provider: "youtube",
+    } as never);
+
+    const loaded = await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
+      playlistLoad: true,
+      selectedTrack: queued,
+    });
+
+    expect(loaded).toBe(true);
+    expect(fetchJobBySource).toHaveBeenCalledWith("youtube", "yt-new");
+    expect(startYoutubeAnalysis).toHaveBeenCalledWith({
+      youtube_id: "yt-new",
+      title: "Spotify Song",
+      artist: "Spotify Artist",
+    });
+    const { playlist } = useAppStore.getState();
+    expect(playlist.currentIndex).toBe(1);
+    expect(playlist.tracks.map((track) => track.id)).toEqual(["job-other", jobId]);
+    expect(playlist.tracks[1].title).toBe("Spotify Song");
+    expect(playlist.tracks[1].queued).toBeUndefined();
+    expect(fetchAnalysis).toHaveBeenCalledWith(jobId, expect.anything());
+  });
+
+  it("uses the existing job without creating one", async () => {
+    vi.mocked(fetchJobBySource).mockResolvedValue({ id: jobId, status: "downloading" } as never);
+
+    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
+      playlistLoad: true,
+      selectedTrack: queued,
+    });
+
+    expect(startYoutubeAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("leaves the URL alone when the user left the Listen tab during the lookup", async () => {
+    const navigateToTrackWithState = vi.fn();
+    useAppStore.setState({ navigateToTrackWithState });
+    vi.mocked(fetchJobBySource).mockImplementation(async () => {
+      useAppStore.setState({ activeTabId: "search" });
+      return { id: jobId, status: "downloading", source_provider: "youtube" } as never;
+    });
+
+    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
+      playlistLoad: true,
+      selectedTrack: queued,
+    });
+
+    expect(navigateToTrackWithState).not.toHaveBeenCalled();
+    expect(useAppStore.getState().lastJobId).toBe(jobId);
+  });
+
+  it("stores the id of a job that already exists for the video", async () => {
+    vi.mocked(fetchJobBySource).mockResolvedValue({
+      id: jobId,
+      status: "downloading",
+      source_provider: "youtube",
+    } as never);
+
+    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
+      playlistLoad: true,
+      selectedTrack: queued,
+    });
+
+    expect(startYoutubeAnalysis).not.toHaveBeenCalled();
+    const { playlist } = useAppStore.getState();
+    expect(playlist.tracks[1].id).toBe(jobId);
+    expect(playlist.tracks[1].queued).toBeUndefined();
+  });
+
+  it("does not create a job for a youtube entry that was not queued from search", async () => {
+    const { queued: _queued, ...placeholder } = queued;
+    useAppStore.setState({ playlist: { tracks: [other, placeholder], currentIndex: 1 } });
+
+    const loaded = await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
+      playlistLoad: true,
+      selectedTrack: placeholder,
+    });
+
+    expect(loaded).toBe(false);
+    expect(startYoutubeAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("keeps the entry queued when its job already failed", async () => {
+    vi.mocked(fetchJobBySource).mockResolvedValue({
+      id: jobId,
+      status: "failed",
+      error: "Video unavailable",
+    } as never);
+
+    const loaded = await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
+      playlistLoad: true,
+      selectedTrack: queued,
+    });
+
+    expect(loaded).toBe(false);
+    expect(useAppStore.getState().playlist.tracks[1]).toEqual(queued);
+  });
+
+  it("does not create a job outside a playlist load", async () => {
+    const loaded = await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new");
+
+    expect(loaded).toBe(false);
+    expect(startYoutubeAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("fails the load and keeps the entry when the job cannot be created", async () => {
+    vi.mocked(startYoutubeAnalysis).mockRejectedValue(new Error("YouTube is unavailable"));
+
+    const loaded = await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
+      playlistLoad: true,
+      selectedTrack: queued,
+    });
+
+    expect(loaded).toBe(false);
+    expect(useAppStore.getState().playlist.tracks[1].id).toBe("yt-new");
+    expect(useAppStore.getState().analysisStatusText()).toContain("YouTube is unavailable");
+  });
+
+  it("merges the entry with a playlist entry for the same job", async () => {
+    useAppStore.setState({
+      playlist: {
+        tracks: [{ ...other, id: jobId, tuningParams: "jb=1", playMode: "autocanonizer" as const }, queued],
+        currentIndex: 1,
+      },
+    });
+    vi.mocked(startYoutubeAnalysis).mockResolvedValue({ id: jobId, status: "downloading" } as never);
+
+    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
+      playlistLoad: true,
+      selectedTrack: queued,
+    });
+
+    const { playlist } = useAppStore.getState();
+    expect(playlist.tracks.map((track) => track.id)).toEqual([jobId]);
+    expect(playlist.currentIndex).toBe(0);
+    expect(playlist.tracks[0].tuningParams).toBe("jb=1");
+    expect(playlist.tracks[0].playMode).toBe("autocanonizer");
+    // Tuning is only for jukebox mode, so an autocanonizer entry's tuning is not applied.
+    expect(useAppStore.getState().tuningParams).toBeNull();
+  });
+
+  it("plays a merged jukebox entry with its stored tuning", async () => {
+    useAppStore.setState({
+      playlist: { tracks: [{ ...other, id: jobId, tuningParams: "jb=1" }, queued], currentIndex: 1 },
+    });
+    vi.mocked(startYoutubeAnalysis).mockResolvedValue({ id: jobId, status: "downloading" } as never);
+
+    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
+      playlistLoad: true,
+      selectedTrack: queued,
+    });
+
+    expect(useAppStore.getState().playlist.tracks[0].tuningParams).toBe("jb=1");
+    expect(useAppStore.getState().tuningParams).toBe("jb=1");
+  });
+
+});
+
+describe("replacing the active playlist entry", () => {
+  const jobId = "5efa4421f5924eee8aac43d997e9aa5a";
+  const a = { id: "job-a", sourceType: "youtube" as const, title: "Song A", artist: "", duration: null };
+  const b = { id: "job-b", sourceType: "youtube" as const, title: "Song B", artist: "", duration: null };
+
+  beforeEach(() => {
+    useAppStore.setState(initialStoreState, true);
+    vi.clearAllMocks();
+    readCachedTrackMock.mockResolvedValue(null as never);
+    vi.mocked(fetchAnalysis).mockResolvedValue(null);
+  });
+
+  it("names the replaced track in a playlist of two or more", async () => {
+    useAppStore.setState({ playlist: { tracks: [a, b], currentIndex: 0 } });
+
+    await loadTrackByJobId(deepStub(), deepStub() as PlaybackDeps, jobId);
+
+    expect(useAppStore.getState().playlist.tracks.map((track) => track.id)).toEqual([jobId, "job-b"]);
+    expect(showToast).toHaveBeenCalledWith("Replaced Song A in playlist", { icon: "swap_horiz" });
+  });
+
+  it("stays quiet when the playing song loads by its source id", async () => {
+    useAppStore.setState({ playlist: { tracks: [a, b], currentIndex: 0 }, lastSourceId: "yt-a" });
+
+    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-a");
+
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet for a single-track playlist", async () => {
+    useAppStore.setState({ playlist: { tracks: [a], currentIndex: 0 } });
+
+    await loadTrackByJobId(deepStub(), deepStub() as PlaybackDeps, jobId);
+
+    expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe("job deep links into a saved playlist", () => {
+  const jobA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const jobB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+  const entry = (id: string) => ({
+    id,
+    sourceType: "youtube" as const,
+    title: id,
+    artist: "",
+    duration: null,
+  });
+
+  beforeEach(() => {
+    useAppStore.setState(initialStoreState, true);
+    vi.clearAllMocks();
+    readCachedTrackMock.mockResolvedValue(null as never);
+    vi.mocked(fetchAnalysis).mockResolvedValue(null);
+  });
+
+  it("activates the matching youtube-sourced entry in place", async () => {
+    useAppStore.setState({
+      playlist: { tracks: [entry(jobA), entry(jobB)], currentIndex: -1, resumeIndex: 0 },
+    });
+
+    await loadTrackByJobId(deepStub(), deepStub() as PlaybackDeps, jobA, {
+      preservePlaylist: true,
+    });
+
+    const { playlist } = useAppStore.getState();
+    expect(playlist.tracks.map((track) => track.id)).toEqual([jobA, jobB]);
+    expect(playlist.currentIndex).toBe(0);
   });
 });
