@@ -21,10 +21,16 @@ class StaticFileTests(unittest.TestCase):
         return path
 
     def test_fixed_name_files_are_revalidated(self) -> None:
-        for relative in ("index.html", "madmom/worker.js", "favicon.png"):
+        for relative in ("index.html", "madmom/worker.js", "badges/icon.png"):
             with self.subTest(relative=relative):
                 response = _static_file(self._write(relative), self.dist)
                 self.assertEqual(response.headers["cache-control"], "no-cache")
+
+    def test_favicons_are_cached_for_a_day(self) -> None:
+        for relative in ("favicon.png", "offline/favicon-512.png"):
+            with self.subTest(relative=relative):
+                response = _static_file(self._write(relative), self.dist)
+                self.assertEqual(response.headers["cache-control"], "public, max-age=86400")
 
     def test_hashed_assets_keep_default_caching(self) -> None:
         response = _static_file(self._write("assets/index-abc123.js"), self.dist)

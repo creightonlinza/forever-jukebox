@@ -286,10 +286,13 @@ def robots_txt(request: Request):
 
 
 def _static_file(path: Path, dist: Path) -> FileResponse:
-    # Files outside dist/assets (offline index, madmom worker and engine, icons) keep
+    # Files outside dist/assets (offline index, madmom worker and engine, badge icons) keep
     # their names across builds, so browsers must revalidate instead of reusing a stale copy.
     if path.is_relative_to(dist / "assets"):
         return FileResponse(path)
+    # Browsers refetch the favicon on in-app navigation; a day-long cache absorbs that.
+    if path.name.startswith("favicon"):
+        return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
     return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
 
