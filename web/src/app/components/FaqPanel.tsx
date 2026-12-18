@@ -190,6 +190,9 @@ export function FaqPanel() {
           <li>
             The <strong>Spiral</strong> visualization is back.
           </li>
+          <li>
+            Add <strong>search results</strong> to your playlist without switching tracks.
+          </li>
         </ul>
 
         <h4>November 2026</h4>

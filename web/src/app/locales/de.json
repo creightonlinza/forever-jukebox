@@ -435,7 +435,7 @@
     "favoritesUpdate": "Änderst du Tuning oder Wiedergabemodus eines Favoriten, erscheint ein Punkt am Stern. Klicke auf den Stern, um die Änderungen zu speichern. Ohne Punkt entfernt ein Klick auf den Stern den Favoriten.",
     "favoritesReset": "Nutze Zurücksetzen im Tuning-Panel, um das Standard-Tuning und gelöschte Sprungpfade wiederherzustellen.",
     "playlistsTitle": "Wie funktionieren Playlists?",
-    "playlistsBuild": "Lade zuerst einen Song und nutze dann den Hinzufügen-Kreis-Button bei Top, Trending, Zuletzt gespielt oder Favoriten, um eine Playlist zu erstellen.",
+    "playlistsBuild": "Lade zuerst einen Song und nutze dann den Hinzufügen-Kreis-Button bei Suchergebnissen oder bei Top, Trending, Zuletzt gespielt oder Favoriten, um eine Playlist zu erstellen.",
     "playlistsUse": "Nutze den Playlist-Button unter Anhören, um die Playlist zu öffnen, einen anderen Song auszuwählen, andere Songs zu entfernen oder die Liste zu leeren.",
     "playlistsNavigate": "Neben dem Abspiel-Button erscheinen Buttons für den vorherigen und nächsten Song, wenn es in der aktiven Playlist zum aktuellen Song einen vorherigen bzw. nächsten Song gibt.",
     "playlistsLocal": "Playlists werden nur lokal in deinem Browser gespeichert. Sie werden nicht zwischen Geräten oder Konten synchronisiert.",

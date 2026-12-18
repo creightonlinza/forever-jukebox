@@ -435,7 +435,7 @@
     "favoritesUpdate": "Changed a favorite's tuning or play mode? A dot appears on its star. Click the star to save the changes. Without the dot, clicking the star removes the favorite.",
     "favoritesReset": "Use Reset in the Tune panel to restore default tuning and deleted branches.",
     "playlistsTitle": "How do Playlists work?",
-    "playlistsBuild": "Load a track first, then use the add-circle button on Top, Trending, Recently Played, or Favorites rows to build a playlist.",
+    "playlistsBuild": "Load a track first, then use the add-circle button on search results or on Top, Trending, Recently Played, or Favorites rows to build a playlist.",
     "playlistsUse": "Use the playlist button on the Listen screen to open the playlist, choose another track, remove non-current tracks, or clear the list.",
     "playlistsNavigate": "Previous and next playlist buttons appear beside the play button when an active playlist has another track available.",
     "playlistsLocal": "Playlists are saved only in this browser. They do not sync across devices or accounts.",

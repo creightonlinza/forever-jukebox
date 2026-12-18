@@ -435,7 +435,7 @@
     "favoritesUpdate": "Si cambias los ajustes o el modo de reproducción de un favorito, aparece un punto en su estrella. Haz clic en la estrella para guardar los cambios. Sin el punto, al hacer clic en la estrella se quita de favoritos.",
     "favoritesReset": "Usa Reiniciar en el panel de ajustes para restaurar los ajustes y las ramas eliminadas predeterminados.",
     "playlistsTitle": "¿Cómo funcionan las playlists?",
-    "playlistsBuild": "Carga primero una pista y luego usa el botón de añadir en las filas de Top, Tendencias, Reproducidas recientemente o Favoritos para crear una playlist.",
+    "playlistsBuild": "Carga primero una pista y luego usa el botón de añadir en los resultados de búsqueda o en las filas de Top, Tendencias, Reproducidas recientemente o Favoritos para crear una playlist.",
     "playlistsUse": "Usa el botón de playlist en la pantalla de escucha para abrir la playlist, elegir otra pista, quitar las pistas no actuales o vaciar la lista.",
     "playlistsNavigate": "Los botones de pista anterior y siguiente aparecen junto al botón de reproducción cuando la playlist activa tiene otra pista disponible.",
     "playlistsLocal": "Las playlists se guardan solo en este navegador. No se sincronizan entre dispositivos ni cuentas.",
