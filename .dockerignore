@@ -14,3 +14,13 @@ engine/training/analysis/
 web/node_modules/
 web/dist/
 pwa/dist/
+.env
+.claude/
+local-tools/
+test-fixtures/
+**/.pytest_cache/
+**/.ruff_cache/
+engine/test/
+web/playwright-report/
+web/test-results/
+pwa/dev-dist/
