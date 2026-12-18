@@ -65,6 +65,7 @@ from ..models import (
     TopSongsResponse,
     TrackReportRequest,
 )
+from ..body_limit import UPLOADS_DISABLED_DETAIL
 from ..paths import DB_PATH, STORAGE_ROOT
 from ..rate_limit import rate_limit
 from ..route_responses import error_responses
@@ -628,7 +629,7 @@ def create_analysis_url(
 )
 async def upload_audio(file: UploadFile = File(...)) -> JSONResponse:
     if not env_flag("ALLOW_USER_UPLOAD"):
-        raise HTTPException(status_code=403, detail="User uploads are disabled")
+        raise HTTPException(status_code=403, detail=UPLOADS_DISABLED_DETAIL)
     if not file.filename:
         raise HTTPException(status_code=400, detail="Missing filename")
     ext = Path(file.filename).suffix.lower()

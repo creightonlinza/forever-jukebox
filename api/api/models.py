@@ -7,6 +7,8 @@ from typing import Literal
 
 from .utils import clean_track_text
 
+FAVORITE_ID_MAX_LENGTH = 200
+
 
 class JobBase(BaseModel):
     id: str
@@ -182,7 +184,7 @@ class AppConfigResponse(BaseModel):
 
 
 class FavoriteTrack(BaseModel):
-    uniqueSongId: str
+    uniqueSongId: str = Field(max_length=FAVORITE_ID_MAX_LENGTH)
     title: str
     artist: str
     duration: float | None = None
@@ -197,6 +199,8 @@ class FavoriteTrack(BaseModel):
     # dropped rather than stored verbatim. Adding a new favorite field requires
     # adding it here too (it will otherwise be silently discarded on sync).
     model_config = ConfigDict(extra="ignore")
+
+    _clean = field_validator("title", "artist", mode="before")(clean_track_text)
 
 
 class FavoritesSyncRequest(BaseModel):

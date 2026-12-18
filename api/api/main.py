@@ -28,6 +28,7 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
+from .body_limit import BodySizeLimitMiddleware
 from .routes.config import router as config_router
 from .routes.admin import router as admin_router
 from .routes.favorites import router as favorites_router
@@ -38,6 +39,7 @@ from .routes.search import router as search_router
 
 app = FastAPI(title="Forever Jukebox Analysis API")
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.add_middleware(BodySizeLimitMiddleware)
 app.include_router(admin_router)
 app.include_router(config_router)
 app.include_router(favorites_router)
