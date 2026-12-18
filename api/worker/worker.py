@@ -128,10 +128,11 @@ def _run_engine(
         "-o",
         str(output_abs),
     ]
+    # The = form keeps argparse from reading a value that starts with "-" as an option.
     if title:
-        cmd.extend(["--title", title])
+        cmd.append(f"--title={title}")
     if artist:
-        cmd.extend(["--artist", artist])
+        cmd.append(f"--artist={artist}")
 
     proc = subprocess.Popen(
         cmd,

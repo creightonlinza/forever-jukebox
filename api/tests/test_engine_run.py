@@ -76,6 +76,32 @@ class EngineRunTest(unittest.TestCase):
     def test_successful_engine_raises_nothing(self) -> None:
         self.assertIsNone(_run_fake_engine("print('PROGRESS:50')\nprint('done')\n"))
 
+    def test_dash_prefixed_metadata_reaches_engine_parser(self) -> None:
+        script = (
+            "import argparse, sys\n"
+            "p = argparse.ArgumentParser()\n"
+            "p.add_argument('input'); p.add_argument('-o')\n"
+            "p.add_argument('--title'); p.add_argument('--artist')\n"
+            "a = p.parse_args(sys.argv[1:])\n"
+            "assert (a.title, a.artist) == ('-Intro', '-Prey'), a\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "fake_engine.py"
+            fake.write_text(script)
+            real_popen = worker_module.subprocess.Popen
+
+            def popen(cmd, **kwargs):
+                kwargs.pop("cwd", None)
+                return real_popen([sys.executable, str(fake), *cmd[3:]], **kwargs)
+
+            with (
+                patch.object(worker_module.subprocess, "Popen", side_effect=popen),
+                patch.object(worker_module, "set_job_progress"),
+            ):
+                worker_module._run_engine(
+                    "job", Path(tmp) / "in", Path(tmp) / "out", {}, "-Intro", "-Prey"
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

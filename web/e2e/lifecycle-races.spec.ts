@@ -12,7 +12,7 @@ import {
 // track — audio and the eventual completed payload come from the real
 // backend.
 
-const POLL_INTERVAL_MS = 1_000; // ANALYSIS_POLL_INTERVAL_MS
+const POLL_INTERVAL_MS = 2_000; // ANALYSIS_POLL_INTERVAL_MS
 
 test.describe("analysis poll lifecycle", () => {
   test("in-progress analysis shows progress, preloads audio, then completes", async ({
