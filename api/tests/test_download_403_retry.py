@@ -181,6 +181,29 @@ class SourceUrlSafetyTests(unittest.TestCase):
             download_source_audio("job1", "https://soundcloud.com/a/b", "soundcloud", "owner")
         self.assertEqual(download.call_args.args[1]["allowed_extractors"], SOURCE_EXTRACTORS)
 
+    def test_slow_download_stops_at_the_time_limit(self) -> None:
+        clock = [1000.0]
+
+        def fake_download(_ydl_cls, ydl_opts, *_args, **_kwargs):
+            hook = ydl_opts["progress_hooks"][0]
+            hook({"status": "downloading", "downloaded_bytes": 1, "total_bytes": 10})
+            clock[0] += jobs_runtime_module.DOWNLOAD_TIME_LIMIT_S + 1
+            hook({"status": "downloading", "downloaded_bytes": 2, "total_bytes": 10})
+
+        with (
+            patch.object(jobs_runtime_module, "get_store"),
+            patch.object(jobs_runtime_module, "set_job_progress", return_value=True),
+            patch.object(jobs_runtime_module, "cleanup_failure") as cleanup,
+            patch.object(jobs_runtime_module.time, "monotonic", side_effect=lambda: clock[0]),
+            patch.object(
+                jobs_runtime_module, "_download_with_403_retry", side_effect=fake_download
+            ),
+        ):
+            download_source_audio("job1", "https://soundcloud.com/a/b", "soundcloud", "owner")
+        error = cleanup.call_args.args[1]
+        self.assertIn("took longer than", error)
+        self.assertTrue(jobs_runtime_module.is_retryable_download_error(error))
+
     def test_download_refuses_a_stored_host_confusion_url(self) -> None:
         with (
             patch.object(jobs_runtime_module, "get_store"),

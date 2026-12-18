@@ -12,6 +12,7 @@ import subprocess
 import time
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -832,6 +833,34 @@ def _download_with_403_retry(
             return ydl.extract_info(source_url, download=True)
 
 
+# Downloads run on their own small pool so they never hold the threads that serve requests.
+DOWNLOAD_CONCURRENCY = 4
+# A slow but live download releases its pool slot after this long.
+DOWNLOAD_TIME_LIMIT_S = 10 * 60
+_download_pool = ThreadPoolExecutor(max_workers=DOWNLOAD_CONCURRENCY, thread_name_prefix="download")
+
+
+def _log_download_error(future: Future) -> None:
+    error = future.exception()
+    if error is not None:
+        logger.error("Download task failed", exc_info=error)
+
+
+def submit_download(download: Callable[..., None], *args: object) -> None:
+    """Hands a download to the download pool; extra downloads wait in its queue."""
+    _download_pool.submit(download, *args).add_done_callback(_log_download_error)
+
+
+def stop_downloads() -> None:
+    """Drops queued downloads at shutdown; the next startup resumes them."""
+    _download_pool.shutdown(wait=False, cancel_futures=True)
+
+
+async def queue_download(download: Callable[..., None], *args: object) -> None:
+    """Background task form of submit_download, so dispatch never holds a request thread."""
+    submit_download(download, *args)
+
+
 def download_source_audio(
     job_id: str,
     source_url: str,
@@ -862,10 +891,14 @@ def download_source_audio(
     )
 
     last_progress = {"value": -1}
+    started = time.monotonic()
 
     def progress_hook(status: dict) -> None:
         if status.get("status") != "downloading":
             return
+        if time.monotonic() - started > DOWNLOAD_TIME_LIMIT_S:
+            # "[download]" maps to the retryable download error.
+            raise RuntimeError("[download] took longer than the download time limit")
         total = status.get("total_bytes") or status.get("total_bytes_estimate")
         downloaded = status.get("downloaded_bytes") or 0
         if not total:

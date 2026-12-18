@@ -29,17 +29,24 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 from .body_limit import BodySizeLimitMiddleware
+from .security_headers import (
+    CSP_REPORT_ONLY_HEADER,
+    SecurityHeadersMiddleware,
+    content_policy,
+    inline_script_hashes,
+)
 from .routes.config import router as config_router
 from .routes.admin import router as admin_router
 from .routes.favorites import router as favorites_router
-from .routes.jobs import router as jobs_router
-from .routes.jobs_runtime import run_ytdlp_release_checks
+from .routes.jobs import resume_interrupted_downloads_later, router as jobs_router
+from .routes.jobs_runtime import run_ytdlp_release_checks, stop_downloads
 from .routes.media import router as media_router
 from .routes.search import router as search_router
 
 app = FastAPI(title="Forever Jukebox Analysis API")
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(BodySizeLimitMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(admin_router)
 app.include_router(config_router)
 app.include_router(favorites_router)
@@ -248,11 +255,15 @@ def _startup() -> None:
     (STORAGE_ROOT / "audio").mkdir(parents=True, exist_ok=True)
     (STORAGE_ROOT / "analysis").mkdir(parents=True, exist_ok=True)
     (STORAGE_ROOT / "logs").mkdir(parents=True, exist_ok=True)
+    threading.Thread(
+        target=resume_interrupted_downloads_later, name="download-resume", daemon=True
+    ).start()
     threading.Thread(target=run_ytdlp_release_checks, name="ytdlp-release", daemon=True).start()
 
 
 @app.on_event("shutdown")
 def _shutdown() -> None:
+    stop_downloads()
     close_client()
 
 
@@ -351,4 +362,6 @@ if WEB_DIST.exists():
         if candidate.is_file() and candidate.is_relative_to(WEB_DIST):
             return _static_file(candidate, WEB_DIST)
         base_url = str(request.base_url).rstrip("/")
-        return HTMLResponse(_render_index(base_url, full_path))
+        html = _render_index(base_url, full_path)
+        policy = content_policy(inline_script_hashes(html))
+        return HTMLResponse(html, headers={CSP_REPORT_ONLY_HEADER: policy})

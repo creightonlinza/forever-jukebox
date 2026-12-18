@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -37,6 +38,7 @@ from ..db import (
     delete_job,
     delete_track_report,
     get_job,
+    list_downloading_job_ids,
     get_job_by_source,
     get_job_by_source_url,
     get_job_by_track,
@@ -76,11 +78,14 @@ from .jobs_runtime import (
     ANALYSIS_MISSING_MESSAGE,
     delete_job_artifacts,
     download_source_audio,
+    queue_download,
+    submit_download,
     error_code_for,
     fallback_source_url_for_source_id,
     is_retryable_download_error,
     is_terminal_job_failure,
     log_event,
+    logger,
     max_upload_bytes,
     message_for_progress,
     normalize_job_error,
@@ -130,6 +135,7 @@ def _recycle_stalled_job(job, background_tasks: BackgroundTasks):
     owner = recycle_job(job)
     if owner is not None:
         background_tasks.add_task(
+            queue_download,
             download_source_audio,
             job.id,
             source_url,
@@ -143,6 +149,36 @@ def _recycle_stalled_job(job, background_tasks: BackgroundTasks):
             result="restarted_in_place",
         )
     return get_job(DB_PATH, job.id) or job
+
+
+RESUME_DELAY_S = 30
+RESUME_MAX_AGE_S = 60 * 60
+
+
+def resume_interrupted_downloads() -> None:
+    """Restarts recent downloads a previous process left unfinished, including queued ones."""
+    tasks = BackgroundTasks()
+    now = datetime.now(timezone.utc)
+    for job_id in list_downloading_job_ids(DB_PATH):
+        job = get_job(DB_PATH, job_id)
+        updated_at = parse_timestamp(job.updated_at) if job is not None else None
+        if updated_at is None:
+            continue
+        if updated_at.tzinfo is None:
+            updated_at = updated_at.replace(tzinfo=timezone.utc)
+        if (now - updated_at).total_seconds() <= RESUME_MAX_AGE_S:
+            _recycle_stalled_job(job, tasks)
+    for task in tasks.tasks:
+        submit_download(*task.args)
+
+
+def resume_interrupted_downloads_later() -> None:
+    # Waits for the YouTube token provider, which starts after the API binds its port.
+    time.sleep(RESUME_DELAY_S)
+    try:
+        resume_interrupted_downloads()
+    except Exception:
+        logger.exception("Resuming interrupted downloads failed")
 
 
 def _source_url_for_job(job) -> str | None:
@@ -217,6 +253,7 @@ def _restart_retryable_failed_job(
     if owner:
         delete_job_artifacts(job.id, storage_root=STORAGE_ROOT)
         background_tasks.add_task(
+            queue_download,
             download_source_audio,
             job.id,
             source_url,
@@ -325,7 +362,7 @@ def _create_source_job(
         source_url=source_url,
     )
     background_tasks.add_task(
-        download_source_audio, job_id, source_url, source_provider, owner
+        queue_download, download_source_audio, job_id, source_url, source_provider, owner
     )
     response_source_id = source_id if source_provider == "youtube" else None
     response_payload = AnalysisStartResponse(
@@ -414,6 +451,7 @@ def _attempt_auto_repair(
             refreshed_job = get_job(DB_PATH, job.id)
             return refreshed_job or job
         background_tasks.add_task(
+            queue_download,
             download_source_audio,
             job.id,
             source_url,

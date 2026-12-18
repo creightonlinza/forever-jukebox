@@ -546,6 +546,12 @@ def claim_job_for_download(
     return now if int(cur.rowcount or 0) == 1 else None
 
 
+def list_downloading_job_ids(db_path: Path) -> list[str]:
+    with _connect(db_path) as conn:
+        rows = conn.execute("SELECT id FROM jobs WHERE status = 'downloading'").fetchall()
+    return [row[0] for row in rows]
+
+
 def recover_stalled_processing_jobs(db_path: Path) -> int:
     now = _utc_now()
     with _connect(db_path) as conn:
