@@ -9,6 +9,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -422,8 +423,12 @@ def parse_timestamp(value: str | None) -> datetime | None:
         return None
 
 
+# A download with no update for this long is abandoned, whatever its progress.
+STALLED_DOWNLOAD_S = 10 * 60
+
+
 def should_recycle_job(job) -> bool:
-    if job.status != "downloading":
+    if job.status != "downloading" or download_active(job.id):
         return False
     updated_at = parse_timestamp(job.updated_at)
     if updated_at is not None and updated_at.tzinfo is None:
@@ -442,7 +447,7 @@ def should_recycle_job(job) -> bool:
     if updated_at is None:
         return False
     age_s = (datetime.now(timezone.utc) - updated_at).total_seconds()
-    return job.progress >= 25 and age_s > 30
+    return (job.progress >= 25 and age_s > 30) or age_s > STALLED_DOWNLOAD_S
 
 
 def recycle_job(job) -> str | None:
@@ -836,19 +841,42 @@ def _download_with_403_retry(
 # Downloads run on their own small pool so they never hold the threads that serve requests.
 DOWNLOAD_CONCURRENCY = 4
 # A slow but live download releases its pool slot after this long.
-DOWNLOAD_TIME_LIMIT_S = 10 * 60
+DOWNLOAD_TIME_LIMIT_S = 5 * 60
 _download_pool = ThreadPoolExecutor(max_workers=DOWNLOAD_CONCURRENCY, thread_name_prefix="download")
 
 
 def _log_download_error(future: Future) -> None:
+    if future.cancelled():
+        return
     error = future.exception()
     if error is not None:
         logger.error("Download task failed", exc_info=error)
 
 
-def submit_download(download: Callable[..., None], *args: object) -> None:
+# Job ids queued or running in this process; recycling skips them.
+_active_downloads: Counter[str] = Counter()
+_active_lock = threading.Lock()
+
+
+def download_active(job_id: str) -> bool:
+    with _active_lock:
+        return _active_downloads[job_id] > 0
+
+
+def _finish_download(job_id: str, future: Future) -> None:
+    with _active_lock:
+        _active_downloads[job_id] -= 1
+        if _active_downloads[job_id] <= 0:
+            del _active_downloads[job_id]
+    _log_download_error(future)
+
+
+def submit_download(download: Callable[..., None], job_id: str, *args: object) -> None:
     """Hands a download to the download pool; extra downloads wait in its queue."""
-    _download_pool.submit(download, *args).add_done_callback(_log_download_error)
+    with _active_lock:
+        _active_downloads[job_id] += 1
+    future = _download_pool.submit(download, job_id, *args)
+    future.add_done_callback(lambda done: _finish_download(job_id, done))
 
 
 def stop_downloads() -> None:
@@ -856,9 +884,9 @@ def stop_downloads() -> None:
     _download_pool.shutdown(wait=False, cancel_futures=True)
 
 
-async def queue_download(download: Callable[..., None], *args: object) -> None:
+async def queue_download(download: Callable[..., None], job_id: str, *args: object) -> None:
     """Background task form of submit_download, so dispatch never holds a request thread."""
-    submit_download(download, *args)
+    submit_download(download, job_id, *args)
 
 
 def download_source_audio(

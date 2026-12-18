@@ -73,6 +73,7 @@ from ..rate_limit import rate_limit
 from ..route_responses import error_responses
 from ..storage import get_store
 from .jobs_runtime import (
+    download_active,
     YOUTUBE_ID_RE,
     ALLOWED_UPLOAD_EXTS,
     ANALYSIS_MISSING_MESSAGE,
@@ -160,6 +161,8 @@ def resume_interrupted_downloads() -> None:
     tasks = BackgroundTasks()
     now = datetime.now(timezone.utc)
     for job_id in list_downloading_job_ids(DB_PATH):
+        if download_active(job_id):
+            continue
         job = get_job(DB_PATH, job_id)
         updated_at = parse_timestamp(job.updated_at) if job is not None else None
         if updated_at is None:

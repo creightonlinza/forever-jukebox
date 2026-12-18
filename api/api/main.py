@@ -29,12 +29,7 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 from .body_limit import BodySizeLimitMiddleware
-from .security_headers import (
-    CSP_REPORT_ONLY_HEADER,
-    SecurityHeadersMiddleware,
-    content_policy,
-    inline_script_hashes,
-)
+from .security_headers import SecurityHeadersMiddleware
 from .routes.config import router as config_router
 from .routes.admin import router as admin_router
 from .routes.favorites import router as favorites_router
@@ -362,6 +357,4 @@ if WEB_DIST.exists():
         if candidate.is_file() and candidate.is_relative_to(WEB_DIST):
             return _static_file(candidate, WEB_DIST)
         base_url = str(request.base_url).rstrip("/")
-        html = _render_index(base_url, full_path)
-        policy = content_policy(inline_script_hashes(html))
-        return HTMLResponse(html, headers={CSP_REPORT_ONLY_HEADER: policy})
+        return HTMLResponse(_render_index(base_url, full_path))

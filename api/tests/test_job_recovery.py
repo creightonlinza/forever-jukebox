@@ -245,6 +245,20 @@ class JobRecoveryTests(unittest.TestCase):
             with patch.object(jobs_runtime_module, "STORAGE_ROOT", storage_root):
                 self.assertTrue(jobs_runtime_module.should_recycle_job(job))
 
+    def test_should_recycle_download_stalled_at_low_progress(self) -> None:
+        stalled_s = jobs_runtime_module.STALLED_DOWNLOAD_S
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch.object(jobs_runtime_module, "STORAGE_ROOT", Path(temp_dir)):
+                for age_s, expected in ((stalled_s - 60, False), (stalled_s + 60, True)):
+                    updated_at = datetime.now(timezone.utc) - timedelta(seconds=age_s)
+                    job = SimpleNamespace(
+                        id="stalled",
+                        status="downloading",
+                        progress=12,
+                        updated_at=updated_at.isoformat(),
+                    )
+                    self.assertEqual(jobs_runtime_module.should_recycle_job(job), expected)
+
     def test_retry_job_route_restarts_supported_source_providers(self) -> None:
         providers = (
             (
@@ -1212,6 +1226,25 @@ class StalledDownloadRecycleTests(unittest.TestCase):
 
             self.assertEqual(submitted, [])
             self.assertEqual(get_job(db_path, "old").updated_at, old_stamp)
+
+    def test_startup_skips_downloads_already_in_the_pool(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "jobs.db"
+            storage_root = Path(temp_dir) / "storage"
+            init_db(db_path)
+            self._stalled_job(db_path, storage_root, "active")
+            stamp = get_job(db_path, "active").updated_at
+            submitted: list[tuple] = []
+
+            with patch.object(jobs, "DB_PATH", db_path), \
+                 patch.object(jobs_runtime_module, "DB_PATH", db_path), \
+                 patch.object(jobs_runtime_module, "STORAGE_ROOT", storage_root), \
+                 patch.object(jobs, "download_active", lambda job_id: job_id == "active"), \
+                 patch.object(jobs, "submit_download", lambda *args: submitted.append(args)):
+                jobs.resume_interrupted_downloads()
+
+            self.assertEqual(submitted, [])
+            self.assertEqual(get_job(db_path, "active").updated_at, stamp)
 
     def test_delayed_resume_logs_errors_instead_of_raising(self) -> None:
         with patch.object(jobs, "RESUME_DELAY_S", 0), \
