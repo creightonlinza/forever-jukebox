@@ -30,3 +30,12 @@ def apply_ejs_config(options: Dict[str, Any]) -> Dict[str, Any]:
     options.setdefault("remote_components", ["ejs:github"])
     options.setdefault("logger", _AlertLogger())
     return options
+
+
+def apply_source_impersonation(options: Dict[str, Any], provider: str | None) -> Dict[str, Any]:
+    """Impersonate Safari for Bandcamp, which challenges plain and newest-Chrome clients."""
+    if provider == "bandcamp":
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+
+        options.setdefault("impersonate", ImpersonateTarget.from_str("safari"))
+    return options

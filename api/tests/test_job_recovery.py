@@ -245,6 +245,20 @@ class JobRecoveryTests(unittest.TestCase):
             with patch.object(jobs_runtime_module, "STORAGE_ROOT", storage_root):
                 self.assertTrue(jobs_runtime_module.should_recycle_job(job))
 
+    def test_should_recycle_download_stalled_at_low_progress(self) -> None:
+        stalled_s = jobs_runtime_module.STALLED_DOWNLOAD_S
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch.object(jobs_runtime_module, "STORAGE_ROOT", Path(temp_dir)):
+                for age_s, expected in ((stalled_s - 60, False), (stalled_s + 60, True)):
+                    updated_at = datetime.now(timezone.utc) - timedelta(seconds=age_s)
+                    job = SimpleNamespace(
+                        id="stalled",
+                        status="downloading",
+                        progress=12,
+                        updated_at=updated_at.isoformat(),
+                    )
+                    self.assertEqual(jobs_runtime_module.should_recycle_job(job), expected)
+
     def test_retry_job_route_restarts_supported_source_providers(self) -> None:
         providers = (
             (
@@ -298,9 +312,11 @@ class JobRecoveryTests(unittest.TestCase):
                     self.assertEqual(payload["source_provider"], provider)
                     self.assertEqual(len(background_tasks.tasks), 1)
                     task = background_tasks.tasks[0]
-                    self.assertEqual(task.args[0], job_id)
-                    self.assertEqual(task.args[1], source_url)
-                    self.assertEqual(task.args[2], provider)
+                    self.assertIs(task.func, jobs.queue_download)
+                    self.assertIs(task.args[0], jobs.download_source_audio)
+                    self.assertEqual(task.args[1], job_id)
+                    self.assertEqual(task.args[2], source_url)
+                    self.assertEqual(task.args[3], provider)
                 finally:
                     jobs.DB_PATH = original_db_path
 
@@ -791,7 +807,7 @@ class JobRecoveryTests(unittest.TestCase):
             create_job(
                 db_path,
                 "top-job-id",
-                status="queued",
+                status="complete",
                 track_title="Song",
                 track_artist="Artist",
                 source_id="yt-top-id",
@@ -1167,6 +1183,75 @@ class StalledDownloadRecycleTests(unittest.TestCase):
             # The abandoned attempt's partial file is gone.
             self.assertEqual(list((storage_root / "audio").glob("stalled.*")), [])
 
+    def test_startup_resumes_every_unfinished_download(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "jobs.db"
+            storage_root = Path(temp_dir) / "storage"
+            init_db(db_path)
+            queued = self._stalled_job(db_path, storage_root, "queued")
+            self._stalled_job(db_path, storage_root, "other")
+            set_job_status(db_path, "other", "complete", None)
+            submitted: list[tuple] = []
+
+            with patch.object(jobs, "DB_PATH", db_path), \
+                 patch.object(jobs_runtime_module, "DB_PATH", db_path), \
+                 patch.object(jobs_runtime_module, "STORAGE_ROOT", storage_root), \
+                 patch.object(jobs, "submit_download", lambda *args: submitted.append(args)):
+                jobs.resume_interrupted_downloads()
+
+            self.assertEqual(len(submitted), 1)
+            download, job_id, source_url, provider, owner = submitted[0]
+            self.assertIs(download, jobs.download_source_audio)
+            self.assertEqual(job_id, "queued")
+            self.assertEqual(source_url, queued.source_url)
+            self.assertEqual(provider, "youtube")
+            self.assertEqual(owner, get_job(db_path, "queued").created_at)
+
+    def test_startup_leaves_old_unfinished_downloads_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "jobs.db"
+            storage_root = Path(temp_dir) / "storage"
+            init_db(db_path)
+            self._stalled_job(db_path, storage_root, "old")
+            old_stamp = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+            with sqlite3.connect(db_path) as conn:
+                conn.execute("UPDATE jobs SET updated_at = ? WHERE id = 'old'", (old_stamp,))
+            submitted: list[tuple] = []
+
+            with patch.object(jobs, "DB_PATH", db_path), \
+                 patch.object(jobs_runtime_module, "DB_PATH", db_path), \
+                 patch.object(jobs_runtime_module, "STORAGE_ROOT", storage_root), \
+                 patch.object(jobs, "submit_download", lambda *args: submitted.append(args)):
+                jobs.resume_interrupted_downloads()
+
+            self.assertEqual(submitted, [])
+            self.assertEqual(get_job(db_path, "old").updated_at, old_stamp)
+
+    def test_startup_skips_downloads_already_in_the_pool(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "jobs.db"
+            storage_root = Path(temp_dir) / "storage"
+            init_db(db_path)
+            self._stalled_job(db_path, storage_root, "active")
+            stamp = get_job(db_path, "active").updated_at
+            submitted: list[tuple] = []
+
+            with patch.object(jobs, "DB_PATH", db_path), \
+                 patch.object(jobs_runtime_module, "DB_PATH", db_path), \
+                 patch.object(jobs_runtime_module, "STORAGE_ROOT", storage_root), \
+                 patch.object(jobs, "download_active", lambda job_id: job_id == "active"), \
+                 patch.object(jobs, "submit_download", lambda *args: submitted.append(args)):
+                jobs.resume_interrupted_downloads()
+
+            self.assertEqual(submitted, [])
+            self.assertEqual(get_job(db_path, "active").updated_at, stamp)
+
+    def test_delayed_resume_logs_errors_instead_of_raising(self) -> None:
+        with patch.object(jobs, "RESUME_DELAY_S", 0), \
+             patch.object(jobs, "resume_interrupted_downloads", side_effect=RuntimeError("boom")), \
+             self.assertLogs(jobs.logger, level="ERROR"):
+            jobs.resume_interrupted_downloads_later()
+
     def test_recycle_defers_when_the_job_already_moved_on(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             db_path = Path(temp_dir) / "jobs.db"
@@ -1294,8 +1379,8 @@ class DownloadOwnershipStampTests(unittest.TestCase):
                 task = background_tasks.tasks[0]
                 # A download dispatched without a stamp would be unguarded and
                 # could clobber a later attempt on the same job.
-                self.assertEqual(len(task.args), 4)
-                self.assertEqual(task.args[3], get_job(db_path, job_id).created_at)
+                self.assertEqual(len(task.args), 5)
+                self.assertEqual(task.args[4], get_job(db_path, job_id).created_at)
             finally:
                 jobs.DB_PATH = original_db_path
 
@@ -1409,7 +1494,7 @@ class AutoRepairClaimTests(unittest.TestCase):
             self.assertEqual(len(first_tasks.tasks), 1)
             self.assertEqual(len(second_tasks.tasks), 0)
             # The winner's stamp is fresh, so the loser could not have shared it.
-            owner = first_tasks.tasks[0].args[3]
+            owner = first_tasks.tasks[0].args[4]
             self.assertEqual(owner, get_job(db_path, "T").created_at)
             self.assertNotEqual(owner, job.created_at)
 
@@ -1469,7 +1554,7 @@ class AutoRepairClaimTests(unittest.TestCase):
             # ever restore them.
             self.assertEqual(len(background_tasks.tasks), 1)
             self.assertEqual(
-                background_tasks.tasks[0].args[1], "https://soundcloud.com/artist/song"
+                background_tasks.tasks[0].args[2], "https://soundcloud.com/artist/song"
             )
             self.assertEqual(get_job(db_path, "SC").status, "downloading")
 

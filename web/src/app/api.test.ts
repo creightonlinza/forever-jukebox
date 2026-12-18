@@ -23,6 +23,7 @@ import {
   startUrlAnalysis,
   uploadAudio,
 } from "./api";
+import { getDeleteToken } from "./delete-tokens";
 import { configureMaxFavorites } from "./favorites";
 
 function createResponse(
@@ -35,6 +36,24 @@ function createResponse(
     status,
     json: async () => body,
   } as Response;
+}
+
+function setLocalStorage() {
+  const store = new Map<string, string>();
+  globalThis.localStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    clear: () => {
+      store.clear();
+    },
+    key: () => null,
+    length: 0,
+  } as Storage;
 }
 
 function createFavorite(index: number) {
@@ -428,6 +447,34 @@ describe("api", () => {
       method: "DELETE",
       headers: { "X-Admin-Key": "secret" },
     });
+  });
+
+  it("stores the delete token from a new job and sends it on delete", async () => {
+    setLocalStorage();
+    (fetch as any).mockResolvedValueOnce(
+      createResponse(202, { id: "job9", status: "downloading", delete_token: "tok" }),
+    );
+    await startYoutubeAnalysis({ youtube_id: "abcdefghijk" });
+    expect(getDeleteToken("job9")).toBe("tok");
+
+    (fetch as any).mockResolvedValueOnce({ ok: true, status: 200 });
+    await deleteJob("job9");
+
+    expect(fetch).toHaveBeenLastCalledWith("/api/jobs/job9", {
+      method: "DELETE",
+      headers: { "X-Delete-Token": "tok" },
+    });
+    expect(getDeleteToken("job9")).toBeNull();
+  });
+
+  it("stores no delete token when the server reuses a job", async () => {
+    setLocalStorage();
+    (fetch as any).mockResolvedValueOnce(
+      createResponse(202, { id: "job8", status: "queued" }),
+    );
+    await startYoutubeAnalysis({ youtube_id: "abcdefghijk" });
+
+    expect(getDeleteToken("job8")).toBeNull();
   });
 
   it("reports a track with the chosen reason", async () => {

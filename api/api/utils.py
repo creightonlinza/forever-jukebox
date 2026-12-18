@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import logging
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -88,3 +89,20 @@ def audio_path_for(storage_root: Path, job_id: str) -> Path | None:
 def is_finished_audio(path: Path, job_id: str) -> bool:
     """True for exactly "<id>.<ext>", rejecting fragments and transient download files."""
     return path.name == f"{job_id}{path.suffix}" and path.suffix.lower() not in _AUDIO_TEMP_SUFFIXES
+
+
+TRACK_TEXT_MAX_LENGTH = 200
+# Bidi overrides can flip how public lists render a title.
+_BIDI_CONTROLS = {chr(code) for code in (*range(0x202A, 0x202F), *range(0x2066, 0x206A))}
+
+
+def clean_track_text(value: object) -> object:
+    """Drops control and bidi characters, keeps all other text, and truncates."""
+    if not isinstance(value, str):
+        return value
+    cleaned = "".join(
+        " " if ch in "\t\n\r" else ch
+        for ch in value
+        if ch in "\t\n\r" or (unicodedata.category(ch) != "Cc" and ch not in _BIDI_CONTROLS)
+    )
+    return cleaned[:TRACK_TEXT_MAX_LENGTH]

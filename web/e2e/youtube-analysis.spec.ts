@@ -22,14 +22,18 @@ test.describe("full YouTube analysis flow", () => {
   // If the test dies between ingest and the UI delete, still try to remove
   // the track so reruns don't litter the shared environment.
   let createdJobId: string | null = null;
+  let createdDeleteToken: string | null = null;
   test.afterEach(async ({ request, baseURL }) => {
     if (!createdJobId) {
       return;
     }
     await request
-      .delete(`${baseURL}/api/jobs/${createdJobId}`)
+      .delete(`${baseURL}/api/jobs/${createdJobId}`, {
+        headers: createdDeleteToken ? { "X-Delete-Token": createdDeleteToken } : {},
+      })
       .catch(() => undefined);
     createdJobId = null;
+    createdDeleteToken = null;
   });
 
   test("upload-by-URL ingests, analyzes and plays a track", async ({
@@ -47,6 +51,16 @@ test.describe("full YouTube analysis flow", () => {
 
     // lands on the Listen tab with the status panel narrating progress
     await expect(page).toHaveURL(/\/listen\//, { timeout: 60_000 });
+    // The browser that created the job holds its delete token.
+    createdJobId = new URL(page.url()).pathname.split("/").pop()!;
+    createdDeleteToken = await page.evaluate(
+      (id) =>
+        (JSON.parse(localStorage.getItem("fj-delete-tokens") ?? "{}") as Record<
+          string,
+          { token?: string }
+        >)[id]?.token ?? null,
+      createdJobId,
+    );
     await expect(page.locator("#play-status")).not.toHaveClass(/\bhidden\b/);
 
     // analysis completes (download + beats can take minutes)
