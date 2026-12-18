@@ -31,7 +31,7 @@ from ..env import env_positive_float
 from ..paths import DB_PATH, STORAGE_ROOT
 from ..storage import discard_job_files, get_store
 from ..utils import clean_track_text, get_logger
-from ..ytdlp_config import apply_ejs_config
+from ..ytdlp_config import apply_ejs_config, apply_source_impersonation
 
 ERROR_ENGINE = "ERROR: Analysis engine encountered an issue."
 ERROR_NO_BEATS_DETECTED = (
@@ -198,6 +198,7 @@ def resolve_source_info(source_url: str) -> SourceInfo:
         "allowed_extractors": SOURCE_EXTRACTORS,
     }
     apply_ejs_config(ydl_opts)
+    apply_source_impersonation(ydl_opts, _provider_for_host(urlsplit(source_url).hostname))
     with YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(source_url, download=False)
     if not isinstance(info, dict):
@@ -906,6 +907,7 @@ def download_source_audio(
 
     ydl_opts["match_filter"] = match_filter
     apply_ejs_config(ydl_opts)
+    apply_source_impersonation(ydl_opts, source_provider)
 
     def discard_first_attempt() -> None:
         # Drop attempt 1's partial files so the retry downloads from scratch
