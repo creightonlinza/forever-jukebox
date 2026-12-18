@@ -55,7 +55,7 @@ Required:
 
 Optional:
 
-- `ADMIN_KEY`: optional; required only for admin-only actions (play-count updates, and deletes outside the 30-minute grace window). Send it via `X-Admin-Key` request header.
+- `ADMIN_KEY`: optional; required only for admin-only actions (play-count updates, and deletes outside the 30-minute grace window or without the job's `X-Delete-Token`). Send it via `X-Admin-Key` request header.
 - `NTFY_TOPIC_KEY`: optional; sends one ntfy message when YouTube blocks downloads (403 / bot-check / rate-limit errors) and one when a download succeeds again. `GET /api/status/youtube` shows the current state. Also sends one message a day while the installed `yt-dlp` build fails YouTube JS challenges, and one for each stable `yt-dlp` release newer than the installed build.
 - `WORKER_COUNT`: optional; defaults to `1` and controls worker concurrency. A single
   instance on a local/container volume supports modest concurrency such as `6`; do not
@@ -69,6 +69,7 @@ Optional:
 - `HOSTED_BY_NAME`: optional; shows an instance host credit in the web footer.
 - `HOSTED_BY_URL`: optional; links the host credit when `HOSTED_BY_NAME` is set.
 - `FEEDBACK_FORM`: optional; shows the **Report a bug** button in Settings, which posts to your own Google Form. Format: `<form id>,<feedback entry>,<app version entry>,<device entry>,<host entry>`, with the numeric part of each field's `entry.<number>` name. Unset or malformed hides the button.
+- `CLIENT_IP_HEADER`: optional; the header your reverse proxy sets to the real client IP (for example `Fly-Client-IP` or `X-Real-IP`). Per-IP request limits (HTTP 429) use it. Unset uses uvicorn's client address, which the Docker image takes from `X-Forwarded-For`; any client can set that header, so set this variable behind a proxy.
 - `PORT`: optional; defaults to `8000`.
 - `STORAGE_BACKEND`: optional; defaults to `local` (audio and analysis under `api/storage/`). Set `s3` to keep them in an S3-compatible bucket (such as Tigris on Fly.io) instead; see [`DEPLOYMENT.md`](./DEPLOYMENT.md#optional-s3-compatible-object-storage).
 

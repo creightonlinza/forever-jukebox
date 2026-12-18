@@ -30,7 +30,7 @@ from ..db import (
 from ..env import env_positive_float
 from ..paths import DB_PATH, STORAGE_ROOT
 from ..storage import discard_job_files, get_store
-from ..utils import get_logger
+from ..utils import clean_track_text, get_logger
 from ..ytdlp_config import apply_ejs_config
 
 ERROR_ENGINE = "ERROR: Analysis engine encountered an issue."
@@ -44,6 +44,7 @@ ERROR_YOUTUBE_AGE_RESTRICTED = "ERROR: YouTube fetch failed due to age restricti
 ERROR_YOUTUBE_UNREACHABLE = "ERROR: Unable to reach YouTube"
 ERROR_YOUTUBE_LIVE = "ERROR: Live YouTube videos are not supported."
 ERROR_TRACK_TOO_LONG = "ERROR: This track exceeds the server length limit."
+ERROR_UNSUPPORTED_SOURCE = "ERROR: This link is not supported."
 ERROR_GENERIC = "ERROR: Something went wrong. Please try again or report an issue on GitHub."
 # Lowercase yt-dlp error text shared by classification, notification, and retry.
 HTTP_403_ERROR_TEXT = "http error 403"
@@ -75,6 +76,9 @@ SOURCE_HOST_PROVIDER = (
     ("soundcloud.com", "soundcloud"),
     ("bandcamp.com", "bandcamp"),
 )
+# Regex for yt-dlp extractor names; leaves out Generic so no URL reaches an arbitrary host.
+SOURCE_EXTRACTORS = ["(?:youtube|soundcloud|bandcamp).*"]
+SOURCE_HOST_RE = re.compile(r"[a-z0-9.-]+")
 
 
 @dataclass(frozen=True)
@@ -121,13 +125,23 @@ def normalize_user_source_url(raw: str) -> str | None:
         return None
     if YOUTUBE_ID_RE.fullmatch(value):
         return source_url_from_youtube_id(value)
+    if "\\" in value:
+        return None
     parsed = urlsplit(value)
     if parsed.scheme.lower() not in {"http", "https"}:
         return None
-    provider = _provider_for_host(parsed.hostname)
-    if not provider:
+    # Userinfo and ports let HTTP clients disagree with urlsplit on the host.
+    if "@" in parsed.netloc or parsed.username is not None or parsed.password is not None:
         return None
-    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, parsed.query, ""))
+    try:
+        if parsed.port is not None:
+            return None
+    except ValueError:
+        return None
+    host = (parsed.hostname or "").lower()
+    if not SOURCE_HOST_RE.fullmatch(host) or not _provider_for_host(host):
+        return None
+    return urlunsplit((parsed.scheme.lower(), host, parsed.path, parsed.query, ""))
 
 
 def _coerce_duration(value: object) -> float | None:
@@ -181,6 +195,7 @@ def resolve_source_info(source_url: str) -> SourceInfo:
         "skip_download": True,
         "noplaylist": True,
         "extract_flat": False,
+        "allowed_extractors": SOURCE_EXTRACTORS,
     }
     apply_ejs_config(ydl_opts)
     with YoutubeDL(ydl_opts) as ydl:
@@ -192,7 +207,7 @@ def resolve_source_info(source_url: str) -> SourceInfo:
         raise SourceRejected("Playlists and albums are not supported")
     canonical_url = _canonical_source_url(info, source_url)
     provider = _provider_from_info(info, canonical_url)
-    if provider is None:
+    if provider is None or _provider_for_host(urlsplit(canonical_url).hostname) != provider:
         raise SourceRejected("Unsupported URL")
     if provider == "youtube" and source_info_is_live(info):
         raise ValueError(ERROR_YOUTUBE_LIVE)
@@ -218,6 +233,8 @@ def probe_source_duration_seconds(source_url: str) -> float | None:
 def normalize_job_error(raw: str | None) -> str:
     if not raw:
         return ERROR_GENERIC
+    if raw == ERROR_UNSUPPORTED_SOURCE:
+        return ERROR_UNSUPPORTED_SOURCE
     lowered = raw.lower()
     if (
         "no beats or downbeats were detected" in lowered
@@ -823,6 +840,10 @@ def download_source_audio(
     if source_provider == "youtube" and refuse_youtube_download():
         cleanup_failure(job_id, ERROR_YOUTUBE_COOLDOWN, source_provider, owner)
         return
+    # Stored and canonical URLs pass the same host check as pasted links.
+    if normalize_user_source_url(source_url) is None:
+        cleanup_failure(job_id, ERROR_UNSUPPORTED_SOURCE, source_provider, owner)
+        return
     try:
         from yt_dlp import YoutubeDL
     except Exception:
@@ -860,6 +881,7 @@ def download_source_audio(
         "skip_download": False,
         "format": "bestaudio/best",
         "noplaylist": True,
+        "allowed_extractors": SOURCE_EXTRACTORS,
         "max_filesize": 100 * 1024 * 1024,
         "outtmpl": outtmpl,
         # A restarted attempt reuses the job id, so it must replace whatever the
@@ -919,7 +941,12 @@ def download_source_audio(
                 _artist = info_artist if isinstance(info_artist, str) else ""
                 if job.source_provider == "bandcamp" and _artist:
                     info_title = strip_artist_from_bandcamp_title(info_title, _artist)
-                update_job_track_metadata(DB_PATH, job_id, sanitize_title(info_title), _artist.strip())
+                update_job_track_metadata(
+                    DB_PATH,
+                    job_id,
+                    clean_track_text(info_title).strip() or "Untitled",
+                    clean_track_text(_artist).strip(),
+                )
 
     input_path = None
     if isinstance(info, dict):

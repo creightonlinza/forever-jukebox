@@ -72,6 +72,7 @@ import {
   renderInstrumentalBuffer,
 } from "@forever-jukebox/shared/audio/instrumentalRenderer";
 import { ADMIN_KEY_STORAGE_KEY } from "./admin";
+import { saveDeleteToken } from "./delete-tokens";
 
 vi.mock("@forever-jukebox/shared/audio/swingBufferCache", () => ({
   getOrCreateSwingBuffer: vi.fn(
@@ -1059,6 +1060,7 @@ describe("playback tuning", () => {
   });
 
   it("retains grace-window delete eligibility and label outside admin mode", () => {
+    saveDeleteToken("job123", "token");
     const context = createContext();
     const response: AnalysisComplete = {
       status: "complete",
@@ -1071,6 +1073,21 @@ describe("playback tuning", () => {
 
     expect(applied).toBe(true);
     expect(useAppStore.getState().deleteEligible).toBe(true);
+  });
+
+  it("hides grace-window delete without this browser's delete token", () => {
+    const context = createContext();
+    const response: AnalysisComplete = {
+      status: "complete",
+      id: "job123",
+      created_at: new Date().toISOString(),
+      result: { beats: [], track: {} },
+    };
+
+    const applied = applyAnalysisResult(context, response);
+
+    expect(applied).toBe(true);
+    expect(useAppStore.getState().deleteEligible).toBe(false);
   });
 
   it("applies anchor branch from url when analysis loads", () => {

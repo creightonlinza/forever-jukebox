@@ -50,10 +50,14 @@ JOB_SELECT_COLUMNS = (
     "j.progress, s.play_count, j.created_at, j.updated_at"
 )
 
+# Public lists show only sources with a finished analysis.
 TRACKS_BASE_FILTER = """
         s.track_title IS NOT NULL
           AND s.track_title != ''
           AND s.play_count > 0
+          AND EXISTS (
+            SELECT 1 FROM jobs cj WHERE cj.source_ref = s.id AND cj.status = 'complete'
+          )
 """
 
 PROVIDERS = {"youtube", "soundcloud", "bandcamp", "upload"}
@@ -829,7 +833,7 @@ def get_top_tracks(
               (
                 SELECT j.id
                 FROM jobs j
-                WHERE j.source_ref = s.id
+                WHERE j.source_ref = s.id AND j.status = 'complete'
                 ORDER BY j.updated_at DESC, j.id DESC
                 LIMIT 1
               ) AS id,
@@ -884,7 +888,7 @@ def get_recent_tracks(db_path: Path, limit: int = 10) -> list[dict]:
               (
                 SELECT j.id
                 FROM jobs j
-                WHERE j.source_ref = s.id
+                WHERE j.source_ref = s.id AND j.status = 'complete'
                 ORDER BY j.updated_at DESC, j.id DESC
                 LIMIT 1
               ) AS id,

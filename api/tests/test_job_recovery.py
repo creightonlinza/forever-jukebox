@@ -791,7 +791,7 @@ class JobRecoveryTests(unittest.TestCase):
             create_job(
                 db_path,
                 "top-job-id",
-                status="queued",
+                status="complete",
                 track_title="Song",
                 track_artist="Artist",
                 source_id="yt-top-id",

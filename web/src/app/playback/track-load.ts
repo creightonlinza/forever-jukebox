@@ -21,6 +21,7 @@ import {
   updateCachedTrack,
 } from "../cache";
 import { ANALYSIS_POLL_INTERVAL_MS } from "../constants";
+import { getDeleteToken } from "../delete-tokens";
 import { formatErrorForDisplay } from "../errorDisplay";
 import i18n from "../i18n";
 import { isLikelyJobId } from "../identity";
@@ -109,7 +110,7 @@ function maybeUpdateDeleteEligibility(
     const createdMs = Date.parse(createdAt);
     if (!Number.isNaN(createdMs)) {
       const ageMs = Date.now() - createdMs;
-      eligible = ageMs <= 30 * 60 * 1000;
+      eligible = ageMs <= 30 * 60 * 1000 && getDeleteToken(jobId) !== null;
     }
   } else {
     useAppStore.setState({ deleteEligible: false });

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing import Literal
+
+from .utils import clean_track_text
 
 
 class JobBase(BaseModel):
@@ -147,18 +149,22 @@ class AnalysisStartResponse(BaseModel):
     source_provider: str | None = None
     progress: int | None = None
     message: str | None = None
+    delete_token: str | None = None
 
 
-class AnalysisYoutubeRequest(BaseModel):
+class TrackTextRequest(BaseModel):
+    title: str | None = None
+    artist: str | None = None
+
+    _clean = field_validator("title", "artist", mode="before")(clean_track_text)
+
+
+class AnalysisYoutubeRequest(TrackTextRequest):
     youtube_id: str = Field(min_length=1)
-    title: str | None = None
-    artist: str | None = None
 
 
-class AnalysisUrlRequest(BaseModel):
+class AnalysisUrlRequest(TrackTextRequest):
     url: str = Field(min_length=1)
-    title: str | None = None
-    artist: str | None = None
 
 
 class AppConfigResponse(BaseModel):

@@ -46,6 +46,7 @@ Optional:
 - `HOSTED_BY_NAME`
 - `HOSTED_BY_URL`
 - `FEEDBACK_FORM`
+- `CLIENT_IP_HEADER`
 
 For defaults and behavior details, see the canonical Docker env reference in the root README: [`../README.md#docker-production`](../README.md#docker-production).
 
@@ -245,10 +246,10 @@ Delete a job and its stored files:
 curl -X DELETE "/api/jobs/<id>" -H "X-Admin-Key: $ADMIN_KEY"
 ```
 
-Within 30 minutes of creation/completion, the admin header is not required:
+Within 30 minutes of creation/completion, the `delete_token` from the response that created the job replaces the admin header:
 
 ```bash
-curl -X DELETE "/api/jobs/<id>"
+curl -X DELETE "/api/jobs/<id>" -H "X-Delete-Token: <delete_token>"
 ```
 
 Preview manual storage cleanup for cold tracks (admin):

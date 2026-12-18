@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 
 from ..env import env_flag
@@ -15,6 +15,7 @@ from ..favorites_db import (
 )
 from ..models import FavoritesSyncPayload, FavoritesSyncRequest, FavoritesSyncResponse
 from ..paths import FAVORITES_DB_PATH
+from ..rate_limit import rate_limit
 from ..route_responses import error_responses
 from ..utils import get_logger
 
@@ -30,7 +31,8 @@ def _ensure_sync_enabled() -> None:
 @router.post(
     "/api/favorites/sync",
     response_model=FavoritesSyncResponse,
-    responses=error_responses(400, 403, 500),
+    responses=error_responses(400, 403, 500, 429),
+    dependencies=[Depends(rate_limit("favorites", 60))],
 )
 def create_favorites_sync(payload: FavoritesSyncRequest) -> JSONResponse:
     _ensure_sync_enabled()
@@ -56,7 +58,8 @@ def create_favorites_sync(payload: FavoritesSyncRequest) -> JSONResponse:
 @router.get(
     "/api/favorites/sync/{code}",
     response_model=FavoritesSyncPayload,
-    responses=error_responses(400, 403, 404),
+    responses=error_responses(400, 403, 404, 429),
+    dependencies=[Depends(rate_limit("favorites", 60))],
 )
 def get_favorites_sync(code: str) -> JSONResponse:
     _ensure_sync_enabled()
@@ -73,7 +76,8 @@ def get_favorites_sync(code: str) -> JSONResponse:
 @router.put(
     "/api/favorites/sync/{code}",
     response_model=FavoritesSyncResponse,
-    responses=error_responses(400, 403, 404),
+    responses=error_responses(400, 403, 404, 429),
+    dependencies=[Depends(rate_limit("favorites", 60))],
 )
 def update_favorites_sync(code: str, payload: FavoritesSyncRequest) -> JSONResponse:
     _ensure_sync_enabled()
