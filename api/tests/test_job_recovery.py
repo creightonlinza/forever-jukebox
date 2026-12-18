@@ -1183,6 +1183,32 @@ class StalledDownloadRecycleTests(unittest.TestCase):
             # The abandoned attempt's partial file is gone.
             self.assertEqual(list((storage_root / "audio").glob("stalled.*")), [])
 
+    def test_polling_a_stalled_download_restarts_it(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "jobs.db"
+            storage_root = Path(temp_dir) / "storage"
+            init_db(db_path)
+            self._stalled_job(db_path, storage_root)
+            stale = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+            with sqlite3.connect(db_path) as conn:
+                conn.execute(
+                    "UPDATE jobs SET progress = 12, updated_at = ? WHERE id = 'stalled'", (stale,)
+                )
+            tasks = BackgroundTasks()
+
+            with patch.object(jobs, "DB_PATH", db_path), \
+                 patch.object(jobs_runtime_module, "DB_PATH", db_path), \
+                 patch.object(jobs_runtime_module, "STORAGE_ROOT", storage_root):
+                response = jobs.get_analysis("stalled", tasks)
+                next_poll_tasks = BackgroundTasks()
+                jobs.get_analysis("stalled", next_poll_tasks)
+
+            self.assertEqual(response.status_code, 202)
+            self.assertEqual(len(tasks.tasks), 1)
+            self.assertEqual(tasks.tasks[0].args[1], "stalled")
+            self.assertNotEqual(get_job(db_path, "stalled").updated_at, stale)
+            self.assertEqual(next_poll_tasks.tasks, [])
+
     def test_startup_resumes_every_unfinished_download(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             db_path = Path(temp_dir) / "jobs.db"

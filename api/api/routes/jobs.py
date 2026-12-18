@@ -547,6 +547,8 @@ def get_analysis(job_id: str, background_tasks: BackgroundTasks) -> JSONResponse
     job = get_job(DB_PATH, job_id)
     if not job:
         raise HTTPException(status_code=404, detail=JOB_NOT_FOUND_DETAIL)
+    if should_recycle_job(job):
+        job = _recycle_stalled_job(job, background_tasks) or job
     return _response_with_auto_repair(job, background_tasks)
 
 
