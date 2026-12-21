@@ -57,14 +57,34 @@ function isMobileDevice(): boolean {
   );
 }
 
-// Desktop with WebGPU only: the model exhausts memory on phones and tablets
-// and takes several times the track's length without a GPU.
+// Null until the adapter probe settles; the mode stays offered until then.
+let hasWebGpuAdapter: boolean | null = null;
+
+// Desktop with a WebGPU adapter only: the model exhausts memory on phones and
+// tablets and takes several times the track's length without a GPU.
 export function isInstrumentalModeAvailable(): boolean {
   return (
     typeof navigator !== "undefined" &&
     "gpu" in navigator &&
+    hasWebGpuAdapter !== false &&
     !isMobileDevice()
   );
+}
+
+// A browser can expose WebGPU and still have no adapter (acceleration off,
+// blocklisted GPU, unsupported platform).
+export async function probeWebGpuAdapter(): Promise<void> {
+  const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } })
+    .gpu;
+  try {
+    hasWebGpuAdapter = Boolean(await gpu?.requestAdapter());
+  } catch {
+    hasWebGpuAdapter = false;
+  }
+}
+
+if (isInstrumentalModeAvailable()) {
+  void probeWebGpuAdapter();
 }
 
 function runSeparation(

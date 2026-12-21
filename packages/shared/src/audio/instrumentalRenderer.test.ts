@@ -9,6 +9,7 @@ vi.mock("./renderedTrackCache", () => trackCache);
 import {
   cancelInstrumentalRender,
   isInstrumentalModeAvailable,
+  probeWebGpuAdapter,
   renderInstrumentalBuffer,
 } from "./instrumentalRenderer";
 import { fitStereoToSource } from "./audioResample";
@@ -111,17 +112,42 @@ describe("isInstrumentalModeAvailable", () => {
   const desktop =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36";
 
+  const stubGpu = (requestAdapter: () => Promise<unknown>) =>
+    vi.stubGlobal("navigator", {
+      userAgent: desktop,
+      maxTouchPoints: 0,
+      gpu: { requestAdapter },
+    });
+
+  // The probe result is module state; each test starts with an adapter.
+  beforeEach(async () => {
+    stubGpu(async () => ({}));
+    await probeWebGpuAdapter();
+    vi.unstubAllGlobals();
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("is on for a desktop browser with WebGPU", () => {
-    vi.stubGlobal("navigator", {
-      userAgent: desktop,
-      maxTouchPoints: 0,
-      gpu: {},
-    });
+  it("is on for a desktop browser with a WebGPU adapter", async () => {
+    stubGpu(async () => ({}));
+    await probeWebGpuAdapter();
     expect(isInstrumentalModeAvailable()).toBe(true);
+  });
+
+  it("is off when WebGPU has no adapter", async () => {
+    stubGpu(async () => null);
+    await probeWebGpuAdapter();
+    expect(isInstrumentalModeAvailable()).toBe(false);
+  });
+
+  it("is off when the adapter request fails", async () => {
+    stubGpu(async () => {
+      throw new Error("GPU process crashed");
+    });
+    await probeWebGpuAdapter();
+    expect(isInstrumentalModeAvailable()).toBe(false);
   });
 
   it("is off without WebGPU", () => {
