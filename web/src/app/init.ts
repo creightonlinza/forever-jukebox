@@ -226,7 +226,10 @@ export function initRuntime(): void {
   // shell's route-sync effect (replaces the popstate listener and the
   // init-time handleRouteChange call).
   setRouteHandler((pathname) => {
-    applyModeFromUrl();
+    // Only Listen URLs carry the mode.
+    if (pathname.startsWith("/listen")) {
+      applyModeFromUrl();
+    }
     handleRouteChange(context, playbackDeps, pathname).catch((err) => {
       console.warn(`Route load failed: ${String(err)}`);
     });

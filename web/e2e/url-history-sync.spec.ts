@@ -118,4 +118,40 @@ test.describe("listen URL, history and tuning stay in step", () => {
     const seconds = Number(/(\d+)s$/.exec((await count.textContent()) ?? "")?.[1]);
     expect(seconds).toBeGreaterThanOrEqual(3);
   });
+
+  for (const mode of ["autocanonizer", "wubmachine"]) {
+    test(`Back and Forward off Listen keep ${mode} and its playback`, async ({
+      page,
+      request,
+      baseURL,
+    }) => {
+      test.slow(); // the Wub Machine remix renders first
+      const a = await getFixtureTrack(request, baseURL!);
+      const select = page.locator("#play-mode-select");
+      const playTab = page.locator('[data-tab-button="play"]');
+      await page.goto("/");
+      await select.selectOption(mode);
+      await page.locator(`a[data-track-id="${a.id}"]`).click();
+      await waitForTrackLoaded(page);
+      await expect(page).toHaveURL(new RegExp(`\\?mode=${mode}$`));
+      await expect(page.locator("#viz-play")).toBeEnabled({ timeout: 45_000 });
+      await page.locator("#viz-play").click();
+
+      await page.goBack();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(playTab).toHaveClass(/is-playing/);
+      await expect(select).toHaveValue(mode);
+
+      await page.goForward();
+      await expect(page).toHaveURL(new RegExp(`\\?mode=${mode}$`));
+      await page.locator("#hero-title-home").click();
+      await expect(page).toHaveURL(/\/$/);
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`\\?mode=${mode}$`));
+      await page.goForward();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(playTab).toHaveClass(/is-playing/);
+      await expect(select).toHaveValue(mode);
+    });
+  }
 });
