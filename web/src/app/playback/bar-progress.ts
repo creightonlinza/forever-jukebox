@@ -3,9 +3,15 @@ import { getAppContext } from "../runtime";
 import { useAppStore } from "../store";
 
 const REMIX_BAR_SECONDS = (4 * 60) / DUBSTEP_TEMPO;
+// Longer bars, where the analysis missed downbeats, count as several equal ones.
+const MAX_BAR_SECONDS = 4;
 
 // The Autocanonizer reports beats, not a running clock.
-let canonBeat = { index: -1, at: 0 };
+let canonBeatAt = 0;
+
+export function markCanonBeat() {
+  canonBeatAt = performance.now();
+}
 
 // How far playback is through the current bar, 0 to 1; null without bar data.
 export function getBarProgress(): number | null {
@@ -18,18 +24,18 @@ export function getBarProgress(): number | null {
   let seconds: number;
   let beat;
   if (playMode === "autocanonizer") {
-    const now = performance.now();
-    if (canonBeat.index !== lastBeatIndex) {
-      canonBeat = { index: lastBeatIndex ?? -1, at: now };
-    }
-    beat = beats[canonBeat.index];
-    seconds = (beat?.start ?? 0) + (now - canonBeat.at) / 1000;
+    beat = beats[lastBeatIndex ?? -1];
+    seconds = (beat?.start ?? 0) + (performance.now() - canonBeatAt) / 1000;
   } else {
     seconds = player.getCurrentTime();
     beat = beats.find(({ start, duration }) => seconds < start + duration);
   }
-  const bar = beat?.parent;
-  return bar?.duration
-    ? Math.min(1, Math.max(0, (seconds - bar.start) / bar.duration))
-    : null;
+  // Beats before the first bar count back from its downbeat.
+  const bar = beat?.parent ?? beats.find(({ parent }) => parent)?.parent;
+  if (!beat || !bar?.duration) {
+    return null;
+  }
+  const parts = Math.ceil(bar.duration / MAX_BAR_SECONDS);
+  const position = ((seconds - bar.start) / bar.duration) * parts;
+  return position - Math.floor(position);
 }
