@@ -214,11 +214,10 @@ export async function loadPlaylistIndex(
     playlistLoadInFlight = true;
     useAppStore.setState({ playlistLoadBusy: true });
     updatePlaylist(activatePlaylistTrack(useAppStore.getState().playlist, index));
-    // Switch mode first so applyTrackTuning sees the right mode and the URL
-    // navigation below serializes it. Tracks without a stored mode default to
-    // jukebox.
+    // Switch mode first so the URL navigation below serializes it. Tracks
+    // without a stored mode default to jukebox.
     setPlayMode(track.playMode ?? "jukebox");
-    applyTrackTuning(track);
+    useAppStore.setState({ tuningParams: track.tuningParams ?? null });
     useAppStore
       .getState()
       .navigateToTabWithState("play", { trackId: isLikelyJobId(track.id) ? track.id : null });
@@ -297,14 +296,13 @@ export async function loadPlaylistIndex(
       return playlist;
     }
     const playMode = useAppStore.getState().playMode;
-    const tuningParams = playMode === "jukebox" ? getCurrentTuningParams() : null;
+    const tuningParams = getCurrentTuningParams();
     const favorite = findFavoriteForPlaylistTrack(track);
     if (favorite) {
       const favoritePlayMode = favorite.playMode ?? "jukebox";
-      const favoriteTuningParams =
-        favoritePlayMode === "jukebox"
-          ? normalizeStoredTuningParams(favorite.tuningParams)
-          : null;
+      const favoriteTuningParams = normalizeStoredTuningParams(
+        favorite.tuningParams,
+      );
       if (
         playMode !== favoritePlayMode ||
         !savedTuningParamsEquivalent(
@@ -370,18 +368,7 @@ export async function loadPlaylistIndex(
     );
   }
 
-  function applyTrackTuning(track: PlaylistTrack) {
-    useAppStore.setState({
-      tuningParams: useAppStore.getState().playMode === "jukebox"
-      ? (track.tuningParams ?? null)
-      : null
-    });
-  }
-
   function getCurrentTuningParams() {
-    if (useAppStore.getState().playMode !== "jukebox") {
-      return null;
-    }
     const context = getAppContext();
     if (!context.engine || !context.defaultConfig) {
       return useAppStore.getState().tuningParams;

@@ -399,6 +399,62 @@ describe("playlist handlers", () => {
     expect(useAppStore.getState().navigationRequest?.to).toBe("/listen?jb=1");
   });
 
+  it("carries per-track tuning through playlist switches outside jukebox mode", async () => {
+    const autocanonizer = { playMode: "autocanonizer" as const };
+    createDeps({
+      ...autocanonizer,
+      tuningParams: "thresh=50",
+      playlist: {
+        tracks: [
+          { ...track("a"), ...autocanonizer },
+          { ...track("b"), ...autocanonizer, tuningParams: "jb=1" },
+        ],
+        currentIndex: 0,
+      },
+    } as Partial<AppState>);
+
+    await loadPlaylistIndex(1);
+
+    expect(useAppStore.getState().playlist.tracks[0]?.tuningParams).toBe("thresh=50");
+    expect(useAppStore.getState().tuningParams).toBe("jb=1");
+    expect(useAppStore.getState().navigationRequest?.to).toBe(
+      "/listen?mode=autocanonizer",
+    );
+  });
+
+  it("restores the tuning of an autocanonizer favorite to its playlist entry", async () => {
+    createDeps({
+      playMode: "autocanonizer",
+      tuningParams: "thresh=50",
+      favorites: [{ ...track("a"), uniqueSongId: "a", playMode: "autocanonizer", tuningParams: "jb=1" }],
+      playlist: {
+        tracks: [{ ...track("a"), playMode: "autocanonizer" as const }, track("b")],
+        currentIndex: 0,
+      },
+    } as Partial<AppState>);
+
+    await loadPlaylistIndex(1);
+
+    expect(useAppStore.getState().playlist.tracks[0]?.tuningParams).toBe("jb=1");
+  });
+
+  it("adds the current track with its tuning outside jukebox mode", () => {
+    createDeps({
+      lastTrackId: "current",
+      lastSourceProvider: "youtube",
+      playMode: "wubmachine",
+      tuningParams: "jb=1",
+    } as Partial<AppState>);
+
+    addToPlaylist(track("next"), "top");
+
+    expect(useAppStore.getState().playlist.tracks[0]).toMatchObject({
+      id: "current",
+      playMode: "wubmachine",
+      tuningParams: "jb=1",
+    });
+  });
+
   it("does not snapshot temporary jukebox tuning over an autocanonizer favorite mode", async () => {
     createDeps({
       playMode: "jukebox",

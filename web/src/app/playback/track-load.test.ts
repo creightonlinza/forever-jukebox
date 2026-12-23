@@ -353,6 +353,7 @@ describe("playlist entries queued from search", () => {
 
   it("merges the entry with a playlist entry for the same job", async () => {
     useAppStore.setState({
+      playMode: "autocanonizer",
       playlist: {
         tracks: [{ ...other, id: jobId, tuningParams: "jb=1", playMode: "autocanonizer" as const }, queued],
         currentIndex: 1,
@@ -370,8 +371,7 @@ describe("playlist entries queued from search", () => {
     expect(playlist.currentIndex).toBe(0);
     expect(playlist.tracks[0].tuningParams).toBe("jb=1");
     expect(playlist.tracks[0].playMode).toBe("autocanonizer");
-    // Tuning is only for jukebox mode, so an autocanonizer entry's tuning is not applied.
-    expect(useAppStore.getState().tuningParams).toBeNull();
+    expect(useAppStore.getState().tuningParams).toBe("jb=1");
   });
 
   it("plays a merged jukebox entry with its stored tuning", async () => {

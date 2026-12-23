@@ -490,13 +490,11 @@ function adoptQueuedPlaylistJob(
     ),
   });
   // The analysis applies the stored tuning, and the loaded track's tuning is synced back into the entry.
-  if (
-    existing &&
-    (existing.playMode ?? "jukebox") === "jukebox" &&
-    useAppStore.getState().playMode === "jukebox"
-  ) {
+  if (existing) {
     useAppStore.setState({ tuningParams: existing.tuningParams ?? null });
-    writeTuningParamsToUrl(existing.tuningParams ?? null, true);
+    if (useAppStore.getState().playMode === "jukebox") {
+      writeTuningParamsToUrl(existing.tuningParams ?? null, true);
+    }
   }
   savePlaylist(useAppStore.getState().playlist);
   deps.onPlaylistChange?.();
@@ -916,7 +914,6 @@ function syncActivePlaylistTrackFromLoaded() {
     trackTitle,
     trackArtist,
     trackDurationSec,
-    playMode,
     tuningParams,
   } = useAppStore.getState();
   useAppStore.setState({
@@ -929,9 +926,37 @@ function syncActivePlaylistTrackFromLoaded() {
       title: trackTitle || track.title || i18n.t("common.untitled"),
       artist: trackArtist || track.artist || "",
       duration: trackDurationSec,
-      tuningParams: playMode === "jukebox" ? tuningParams : null,
+      tuningParams,
     }),
   });
+}
+
+// Swing and Instrumental reach the player only after a jukebox render, so a switch
+// to jukebox on the loaded track starts it.
+export function prepareCarriedAudioMode(context: AppContext) {
+  const { audioModePreparing, jukeboxAudioMode } = useAppStore.getState();
+  if (
+    audioModePreparing ||
+    context.player.getJukeboxAudioMode() === jukeboxAudioMode
+  ) {
+    return;
+  }
+  maybePrepareSwingMode(context);
+  maybePrepareInstrumentalMode(context);
+}
+
+// The URL holds no tuning outside jukebox mode, so a reload reads it from here.
+export function saveActivePlaylistTuning() {
+  const { analysisLoaded, lastTrackId, playlist, tuningParams } =
+    useAppStore.getState();
+  const track = playlist.tracks[playlist.currentIndex];
+  // During a playlist switch the active entry is not the loaded track yet.
+  if (!analysisLoaded || !track || track.id !== lastTrackId) {
+    return;
+  }
+  const next = replaceActivePlaylistTrack(playlist, { ...track, tuningParams });
+  useAppStore.setState({ playlist: next });
+  savePlaylist(next);
 }
 
 export function cancelPoll() {

@@ -1,6 +1,6 @@
 import { PlayModeSelect } from "@forever-jukebox/shared/ui/PlayModeSelect";
 import { SocialLinks } from "@forever-jukebox/shared/ui/SocialLinks";
-import { setPlayMode } from "../playback-ui";
+import { selectPlayMode } from "../playback-ui";
 import { useAppStore } from "../store";
 import { TabBar } from "./TabBar";
 import { useTranslation } from "react-i18next";
@@ -70,7 +70,7 @@ export function Hero() {
           </button>
           <PlayModeSelect
             value={playMode}
-            onChange={setPlayMode}
+            onChange={selectPlayMode}
             disabled={modeLocked}
             labels={{
               mode: t("playback.mode"),
