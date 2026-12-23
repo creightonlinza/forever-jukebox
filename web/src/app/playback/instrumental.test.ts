@@ -57,6 +57,7 @@ vi.mock("./transport", () => ({
     startJukeboxPlayback(context, reset),
 }));
 
+import { writeTuningParamsToUrl } from "../tuning";
 import {
   canPrepareInstrumentalMode,
   maybePrepareInstrumentalMode,
@@ -193,6 +194,21 @@ describe("prepareInstrumentalMode", () => {
       { icon: "error", tone: "error" },
     );
     expect(startJukeboxPlayback).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it.each([
+    ["jukebox" as const, 1],
+    ["autocanonizer" as const, 0],
+  ])("after a failed render in %s mode writes the tuning URL %i times", async (playMode, writes) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    prepareInstrumentalMode(createContext());
+    useAppStore.setState({ playMode });
+
+    rejectRender(new Error("render failed"));
+    await flushMicrotasks();
+
+    expect(writeTuningParamsToUrl).toHaveBeenCalledTimes(writes);
     warn.mockRestore();
   });
 

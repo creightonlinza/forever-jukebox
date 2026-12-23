@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "./context";
 import type { PlaybackDeps } from "./playback";
+import { emptyPlaylist } from "./playlist";
 import { handleRouteChange } from "./routing";
 import { useAppStore } from "./store";
 import { setWindowUrl } from "./__tests__/test-utils";
@@ -8,6 +9,7 @@ import { setWindowUrl } from "./__tests__/test-utils";
 vi.mock("./playback", () => ({
   loadTrackById: vi.fn(),
   loadTrackByJobId: vi.fn(),
+  prepareCarriedAudioMode: vi.fn(),
 }));
 
 let playbackModule: typeof import("./playback");
@@ -92,6 +94,48 @@ describe("routing", () => {
     expect(useAppStore.getState().tuningParams).toBeNull();
   });
 
+  describe("a mode-only listen link", () => {
+    const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
+    const entry = { id: jobId, sourceType: "youtube" as const, title: "", artist: "", duration: null };
+    const saved = { uniqueSongId: jobId, sourceType: "youtube" as const, title: "", artist: "", duration: null, tuningParams: "jb=1" };
+
+    async function openLink() {
+      setWindowUrl(`http://localhost/listen/${jobId}?mode=autocanonizer`);
+      useAppStore.setState({ playMode: "autocanonizer" });
+      await handleRouteChange(createContext(), createDeps(), `/listen/${jobId}`);
+      return useAppStore.getState().tuningParams;
+    }
+
+    afterEach(() => {
+      useAppStore.setState({ playMode: "jukebox", playlist: emptyPlaylist(), favorites: [] });
+    });
+
+    it("keeps the tuning of the track's playlist entry", async () => {
+      useAppStore.setState({
+        playlist: { tracks: [{ ...entry, tuningParams: "thresh=50" }], currentIndex: -1 },
+        favorites: [saved],
+      });
+      expect(await openLink()).toBe("thresh=50");
+      expect(vi.mocked(playbackModule.loadTrackById).mock.calls[0][3]).toEqual({
+        preservePlaylist: true,
+        preserveUrlTuning: true,
+      });
+    });
+
+    it("keeps a playlist entry's reset to the default tuning", async () => {
+      useAppStore.setState({
+        playlist: { tracks: [entry], currentIndex: -1 },
+        favorites: [saved],
+      });
+      expect(await openLink()).toBeNull();
+    });
+
+    it("falls back to the tuning of the track's favorite", async () => {
+      useAppStore.setState({ favorites: [saved] });
+      expect(await openLink()).toBe("jb=1");
+    });
+  });
+
   it("loads the same job again after its load failed", async () => {
     const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
     setWindowUrl(`http://localhost/listen/${jobId}`);
@@ -106,6 +150,7 @@ describe("routing", () => {
     useAppStore.setState({ lastTrackId: jobId, analysisPollInFlight: true });
     await handleRouteChange(createContext(), createDeps(), `/listen/${jobId}`);
     expect(playbackModule.loadTrackById).not.toHaveBeenCalled();
+    expect(playbackModule.prepareCarriedAudioMode).toHaveBeenCalledTimes(1);
     expect(navigateToTabWithState).toHaveBeenCalledWith("play", {
       replace: true,
       trackId: jobId,

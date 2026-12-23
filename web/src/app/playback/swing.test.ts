@@ -6,10 +6,12 @@ import { useAppStore } from "../store";
 // resolve by hand so we can mutate store state mid-render (as the sleep timer
 // would) before the resume guard runs.
 let resolveRender!: (buffer: AudioBuffer) => void;
+let rejectRender!: (err: Error) => void;
 const getOrCreateSwingBuffer = vi.fn(
   (..._args: unknown[]) =>
-    new Promise<AudioBuffer>((resolve) => {
+    new Promise<AudioBuffer>((resolve, reject) => {
       resolveRender = resolve;
+      rejectRender = reject;
     }),
 );
 
@@ -21,6 +23,7 @@ vi.mock("@forever-jukebox/shared/audio/swingRenderer", () => ({
   renderSwingBuffer: vi.fn(),
 }));
 vi.mock("../tuning", () => ({
+  resetAudioModeToOff: vi.fn(),
   syncTuningParamsState: vi.fn(() => null),
   writeTuningParamsToUrl: vi.fn(),
 }));
@@ -41,6 +44,7 @@ vi.mock("./transport", () => ({
     startJukeboxPlayback(context, reset),
 }));
 
+import { writeTuningParamsToUrl } from "../tuning";
 import { prepareSwingMode } from "./swing";
 
 const initialStoreState = useAppStore.getState();
@@ -89,6 +93,21 @@ describe("prepareSwingMode resume guard", () => {
     resolveRender(renderedBuffer);
     await flushMicrotasks();
     expect(startJukeboxPlayback).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["jukebox" as const, 1],
+    ["autocanonizer" as const, 0],
+  ])("after a failed render in %s mode writes the tuning URL %i times", async (playMode, writes) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    prepareSwingMode(createContext());
+    useAppStore.setState({ playMode });
+
+    rejectRender(new Error("render failed"));
+    await flushMicrotasks();
+
+    expect(writeTuningParamsToUrl).toHaveBeenCalledTimes(writes);
+    warn.mockRestore();
   });
 
   it("does not resume when the sleep timer stopped playback mid-render", async () => {

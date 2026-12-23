@@ -406,9 +406,6 @@ export function updateFavorites(
   }
 
   function getFavoriteTuningParams() {
-    if (useAppStore.getState().playMode !== "jukebox") {
-      return null;
-    }
     return syncTuningParamsState(getAppContext());
   }
 
@@ -535,12 +532,10 @@ export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
     // playMode and fall back to jukebox). setPlayMode runs before the play-tab
     // navigation below, so navigateToTabWithState serializes the right mode.
     const desiredMode = favorite?.playMode ?? "jukebox";
-    const desiredTuningParams =
-      desiredMode === "jukebox" ? (favorite?.tuningParams ?? null) : null;
     if (useAppStore.getState().playMode !== desiredMode) {
       setPlayMode(desiredMode);
     }
-    useAppStore.setState({ tuningParams: desiredTuningParams });
+    useAppStore.setState({ tuningParams: favorite?.tuningParams ?? null });
     if (desiredMode === "jukebox") {
       writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
     }
@@ -665,12 +660,7 @@ export function removeFavoriteWithToast(favoriteId: string) {
   // Re-captures tuning + play mode onto the matched favorite, keeping its
   // stored id (which may be a legacy source id rather than the current one).
   async function updateFavoriteTuning(currentFavorite: FavoriteTrack) {
-    const inJukeboxMode = useAppStore.getState().playMode === "jukebox";
-    // Only jukebox mode can capture tuning; outside it the stored tuning is
-    // carried over so a play mode change alone never discards it.
-    const capturedTuningParams = inJukeboxMode
-      ? getFavoriteTuningParams()
-      : null;
+    const tuningParams = getFavoriteTuningParams();
     const playMode = storedPlayMode(useAppStore.getState().playMode);
     const showLoading = shouldShowFavoriteToggleLoading();
     if (showLoading) {
@@ -680,13 +670,7 @@ export function removeFavoriteWithToast(favoriteId: string) {
       updateFavorites(
         useAppStore.getState().favorites.map((item) =>
           item.uniqueSongId === currentFavorite.uniqueSongId
-            ? {
-                ...item,
-                tuningParams: inJukeboxMode
-                  ? capturedTuningParams
-                  : (item.tuningParams ?? null),
-                playMode,
-              }
+            ? { ...item, tuningParams, playMode }
             : item,
         ),
       );

@@ -20,6 +20,8 @@ import {
   cancelWubMachineRender,
   maybePrepareWubMachine,
   openExtras,
+  prepareCarriedAudioMode,
+  saveActivePlaylistTuning,
   startAutocanonizerPlayback,
   startJukeboxFromBeat,
   startWubMachinePlayback,
@@ -33,6 +35,7 @@ import {
 } from "./playback";
 import {
   advancePlaylistOnAutocanonizerEnded,
+  getAppContext,
   getAttachedAppContext,
 } from "./runtime";
 import { getCurrentJobId, useAppStore } from "./store";
@@ -697,6 +700,12 @@ export function applyModeFromUrl(): void {
     setPlayMode(getPlayModeFromUrl());
   }
 
+// The mode selector keeps the loaded track, so no load prepares its audio mode.
+export function selectPlayMode(mode: PlayMode): void {
+    setPlayMode(mode);
+    prepareCarriedAudioMode(getAppContext());
+  }
+
 export function setPlayMode(mode: PlayMode): void {
     const context = getAttachedAppContext();
     if (!context) {
@@ -721,6 +730,7 @@ export function setPlayMode(mode: PlayMode): void {
       // tab back to "tuning".
       useAppStore.setState({ tuningModalTab: "tuning" });
       exitCustomAnchorEdit(context);
+      saveActivePlaylistTuning();
     }
     autocanonizer.setVisible(mode === "autocanonizer");
     wubmachine.setVisible(mode === "wubmachine");

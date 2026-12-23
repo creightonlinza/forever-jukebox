@@ -219,7 +219,7 @@ describe("tuning params", () => {
     );
   });
 
-  it("records audio mode without arming the player outside jukebox mode", () => {
+  it("arms the player outside jukebox mode so a mode switch plays the audio mode", () => {
     useAppStore.setState({ playMode: "autocanonizer" });
     const context = createContext();
     const params = new URLSearchParams("am=nightcore&ai=130");
@@ -227,10 +227,13 @@ describe("tuning params", () => {
     expect(applied).toBe(true);
     expect(useAppStore.getState().jukeboxAudioMode).toBe("nightcore");
     expect(useAppStore.getState().audioIntensity).toBe(130);
-    expect(context.player.setJukeboxAudioMode).not.toHaveBeenCalled();
+    expect(context.player.setJukeboxAudioMode).toHaveBeenCalledWith(
+      "nightcore",
+      130,
+    );
   });
 
-  it("does not enable the cowbell overlay outside jukebox mode", () => {
+  it("enables the cowbell overlay outside jukebox mode", () => {
     useAppStore.setState({ playMode: "autocanonizer" });
     const context = createContext();
     const applied = applyTuningParamsToEngine(
@@ -238,9 +241,7 @@ describe("tuning params", () => {
       new URLSearchParams("am=cowbell"),
     );
     expect(applied).toBe(true);
-    expect(context.cowbellOverlay.enable).not.toHaveBeenCalled();
-    expect(context.cowbellOverlay.disable).toHaveBeenCalledTimes(1);
-    expect(context.player.setJukeboxAudioMode).not.toHaveBeenCalled();
+    expect(context.cowbellOverlay.enable).toHaveBeenCalledTimes(1);
   });
 
   it("applies audio intensity with a supported mode", () => {
