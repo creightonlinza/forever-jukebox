@@ -1,6 +1,7 @@
-import type { MouseEvent } from "react";
+import { useRef, type MouseEvent } from "react";
 import type { TabId } from "../context";
 import { trackEvent } from "../analytics";
+import { useBarPulse } from "../hooks/useBarPulse";
 import { useAppStore } from "../store";
 import { useTranslation } from "react-i18next";
 import { pathForTab } from "../tabs";
@@ -17,6 +18,8 @@ export function TabBar() {
   const { t } = useTranslation();
   const activeTab = useAppStore((s) => s.activeTabId);
   const isPlayTabPulsing = useAppStore((s) => s.isPlayTabPulsing);
+  const playTabRef = useRef<HTMLAnchorElement>(null);
+  useBarPulse(playTabRef, isPlayTabPulsing);
   const selectTab = useAppStore((s) => s.selectTab);
   // Tabs are real links (crawlers only discover pages through anchor hrefs), but a
   // plain left click must stay an in-app store navigation, not a page load.
@@ -47,6 +50,7 @@ export function TabBar() {
         {t("common.search")}
       </a>
       <a
+        ref={playTabRef}
         className={tabClass(activeTab === "play", isPlayTabPulsing)}
         data-tab-button="play"
         href={pathForTab("play")}

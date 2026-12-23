@@ -3,6 +3,7 @@ import {
   exitCustomAnchorEdit,
   nudgeCustomAnchor,
 } from "./playback/custom-anchor";
+import { markCanonBeat } from "./playback/bar-progress";
 import type { Edge } from "@forever-jukebox/shared/types";
 import {
   CANONIZER_FINISH_KEY,
@@ -206,6 +207,7 @@ export function initializePlayback(): void {
     });
 
     autocanonizer.setOnBeat((index, _beat, cursorTimes) => {
+      markCanonBeat();
       useAppStore.setState({
         beatsPlayedText: `${index + 1}`,
         lastBeatIndex: index,
