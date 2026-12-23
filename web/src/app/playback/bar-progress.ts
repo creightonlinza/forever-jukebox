@@ -3,8 +3,8 @@ import { getAppContext } from "../runtime";
 import { useAppStore } from "../store";
 
 const REMIX_BAR_SECONDS = (4 * 60) / DUBSTEP_TEMPO;
-// Longer bars, where the analysis missed downbeats, count as several equal ones.
-const MAX_BAR_SECONDS = 4;
+// Longer bars, such as a song's last one, count as several equal ones.
+const MAX_BAR_SECONDS = 8;
 
 // The Autocanonizer reports beats, not a running clock.
 let canonBeatAt = 0;

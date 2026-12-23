@@ -40,8 +40,8 @@ it("counts beats before the first bar back from its downbeat", () => {
   expect(getBarProgress()).toBe(0.875);
 });
 
-it("splits a bar over 4 s into equal shorter ones", () => {
-  player.getCurrentTime.mockReturnValue(2 + 10 / 6);
+it("splits a bar over 8 s into equal shorter ones", () => {
+  player.getCurrentTime.mockReturnValue(2 + 10 / 4);
   expect(getBarProgress()).toBeCloseTo(0.5);
 });
 

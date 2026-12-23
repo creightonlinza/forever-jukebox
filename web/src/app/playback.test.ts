@@ -33,7 +33,8 @@ import {
 } from "./constants";
 import { setAppRuntime } from "./runtime";
 import { PLAYLIST_MAX_TRACKS } from "./playlist";
-import { useAppStore } from "./store";
+import { getBarProgress } from "./playback/bar-progress";
+import { useAppStore, type AppStoreState } from "./store";
 import { setAnalysisStatus, setLoadingStep, showToast } from "./ui";
 import {
   applyExtrasAndSync,
@@ -1705,6 +1706,26 @@ describe("playback controls", () => {
     expect(context.autocanonizer.startAtIndex).toHaveBeenCalledWith(1);
     expect(useAppStore.getState().playTimerMs).toBe(3000);
     expect(useAppStore.getState().lastPlayStamp).toBe(1000);
+  });
+
+  it("times the bar pulse from each Autocanonizer beat", () => {
+    const context = createContext();
+    initializePlayback();
+    useAppStore.setState({
+      playMode: "autocanonizer",
+      vizData: {
+        beats: [{ start: 4, duration: 2, parent: { start: 4, duration: 2 } }],
+        edges: [],
+      } as unknown as AppStoreState["vizData"],
+    });
+    const now = vi.spyOn(performance, "now").mockReturnValue(5000);
+    vi.mocked(context.autocanonizer.setOnBeat).mock.calls[0][0]?.(
+      0,
+      {} as never,
+      { mainSeconds: 4, otherSeconds: 4 },
+    );
+    now.mockReturnValue(5500);
+    expect(getBarProgress()).toBe(0.25);
   });
 
   it("plays, seeks and pauses the Wub Machine remix", () => {
