@@ -2738,6 +2738,17 @@ body.playlist-add-enabled .favorite-row:focus-within .playlist-add-button {
     padding: 0;
   }
 
+  /* Full-bleed: fractional viewport widths can clip a right-edge border. */
+  .hero,
+  .tab-panel {
+    border-radius: 0;
+    border-width: 1px 0;
+  }
+
+  .hero {
+    border-top-width: 0;
+  }
+
   .tab-label-top-full,
   .tab-label-offline-full {
     display: none;
