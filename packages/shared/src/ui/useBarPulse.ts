@@ -1,12 +1,14 @@
 import { useLayoutEffect, type RefObject } from "react";
-import { getBarProgress } from "../playback/bar-progress";
 
-// Drives the element's CSS pulse from playback: two bars per pulse, muted on one
-// downbeat and accented on the next. The CSS timing runs while there is no bar data.
-export function useBarPulse(ref: RefObject<HTMLElement>, pulsing: boolean) {
+// Drives the element's CSS pulse from playback, two bars per pulse: muted on one downbeat,
+// accented on the next. The CSS timing runs while there is no bar data.
+export function useBarPulse(
+  ref: RefObject<HTMLElement>,
+  getBarProgress: (() => number | null) | null,
+) {
   // Layout effect: a write after the browser drops the animation would revive it.
   useLayoutEffect(() => {
-    if (!pulsing) {
+    if (!getBarProgress) {
       return;
     }
     let pulse: Animation | undefined;
@@ -39,5 +41,5 @@ export function useBarPulse(ref: RefObject<HTMLElement>, pulsing: boolean) {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [ref, pulsing]);
+  }, [ref, getBarProgress]);
 }

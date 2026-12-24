@@ -25,6 +25,8 @@
     "./ui/Modal": "./src/ui/Modal.tsx",
     "./ui/marquee": "./src/ui/marquee.ts",
     "./ui/format": "./src/ui/format.ts",
+    "./ui/barProgress": "./src/ui/barProgress.ts",
+    "./ui/useBarPulse": "./src/ui/useBarPulse.ts",
     "./ui/editableTarget": "./src/ui/editableTarget.ts",
     "./constants/playback": "./src/constants/playback.ts"
   },
@@ -44,10 +46,13 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.36.0",
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/react": "^16.3.2",
     "@types/react": "^18.3.31",
     "eslint": "^9.36.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^16.4.0",
+    "jsdom": "^25.0.1",
     "typescript": "^5.6.3",
     "typescript-eslint": "^8.44.1",
     "vite": "^5.4.10",

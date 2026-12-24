@@ -33,6 +33,7 @@ const mockAppState = {
   file: null as File | null,
   fileHandle: null as FileSystemFileHandle | null,
   setIsListenLoading: vi.fn<(loading: boolean) => void>(),
+  setGetBarProgress: vi.fn<(getBarProgress: (() => number | null) | null) => void>(),
   isSettingsOpen: false,
   setIsSettingsOpen: vi.fn<(isOpen: boolean) => void>(),
 };
@@ -58,6 +59,7 @@ type MockWubMachineInstance = {
   play: ReturnType<typeof vi.fn>;
   pause: ReturnType<typeof vi.fn>;
   stop: ReturnType<typeof vi.fn>;
+  getPosition: ReturnType<typeof vi.fn>;
   emitTick: (seconds: number) => void;
   emitEnded: () => void;
   emitSelect: (seconds: number) => void;
@@ -67,6 +69,7 @@ type MockPlayerInstance = {
   emitEnded: () => void;
   getAudioMode: () => string;
   getVolume: () => number;
+  getCurrentTime: ReturnType<typeof vi.fn>;
 };
 const playerInstances: MockPlayerInstance[] = [];
 type MockJukeboxControllerInstance = {
@@ -218,6 +221,7 @@ vi.mock("@forever-jukebox/shared/audio/BufferedAudioPlayer", () => ({
     }
     stop = vi.fn();
     seek = vi.fn((_time: number) => undefined);
+    getCurrentTime = vi.fn(() => 0);
     isPlaying() {
       return false;
     }
@@ -324,6 +328,7 @@ vi.mock("@forever-jukebox/shared/wubmachine/WubMachineController", () => ({
       return this.remix !== null;
     }
     play = vi.fn((_from?: number) => undefined);
+    getPosition = vi.fn(() => 0);
     pause = vi.fn();
     stop = vi.fn();
     destroy = vi.fn();
@@ -1001,6 +1006,49 @@ describe("Listen route behavior", () => {
     await changeSelect(modeSelect, "wubmachine");
     await settleEffects();
     expect(wubMachineMocks.renderWubMachineBuffer).toHaveBeenCalledTimes(1);
+    rendered.unmount();
+  });
+
+  it("reports bar progress to the tab bar while each play mode runs", async () => {
+    const bar = { start: 0, duration: 2, confidence: 1 };
+    mockVizBeats = [0, 1].map((start) => ({
+      start,
+      duration: 1,
+      confidence: 1,
+      parent: bar,
+    }));
+    const now = vi.spyOn(performance, "now").mockReturnValue(5000);
+    const rendered = renderListen();
+    await settleEffects();
+    const modeSelect = getRequired<HTMLSelectElement>(
+      rendered.container,
+      "#play-mode-select",
+    );
+    const playButton = getRequired<HTMLButtonElement>(rendered.container, "#viz-play");
+    const reported = () => mockAppState.setGetBarProgress.mock.lastCall?.[0];
+
+    await click(playButton);
+    playerInstances[0].getCurrentTime.mockReturnValue(1.5);
+    expect(reported()?.()).toBe(0.75);
+
+    await changeSelect(modeSelect, "autocanonizer");
+    expect(reported()).toBeNull();
+    await click(playButton);
+    await act(async () => {
+      autocanonizerInstances[0].emitBeat(1, { mainSeconds: 1, otherSeconds: 1 });
+    });
+    now.mockReturnValue(5250);
+    expect(reported()?.()).toBe(0.625);
+
+    await changeSelect(modeSelect, "wubmachine");
+    await settleEffects();
+    await click(playButton);
+    wubMachineInstances[0].getPosition.mockReturnValue((240 / 140) * 1.25);
+    expect(reported()?.()).toBeCloseTo(0.25);
+
+    await click(playButton);
+    expect(reported()).toBeNull();
+    now.mockRestore();
     rendered.unmount();
   });
 

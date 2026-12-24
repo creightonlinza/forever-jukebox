@@ -3,7 +3,7 @@ import {
   exitCustomAnchorEdit,
   nudgeCustomAnchor,
 } from "./playback/custom-anchor";
-import { markCanonBeat } from "./playback/bar-progress";
+import { markCanonBeat } from "@forever-jukebox/shared/ui/barProgress";
 import type { Edge } from "@forever-jukebox/shared/types";
 import {
   CANONIZER_FINISH_KEY,

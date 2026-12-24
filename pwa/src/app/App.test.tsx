@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "./i18n";
+import { useBarPulse } from "@forever-jukebox/shared/ui/useBarPulse";
 import { App } from "./App";
 import { PLAY_BADGE_URL, PLAY_STORE_URL } from "./constants";
+
+vi.mock("@forever-jukebox/shared/ui/useBarPulse", () => ({ useBarPulse: vi.fn() }));
+
+// The setter the mocked Listen route reports its playback through.
+let setGetBarProgress: (getBarProgress: (() => number | null) | null) => void;
 
 const installPromptState = {
   canInstall: false,
@@ -33,10 +39,11 @@ vi.mock("./routes/Listen", async () => {
   const { useAppState } = await import("./state/AppState");
   return {
     Listen: () => {
-    const { isSettingsOpen } = useAppState();
+    const state = useAppState();
+    setGetBarProgress = state.setGetBarProgress;
     return (
       <div data-testid="settings-state">
-        {isSettingsOpen ? "open" : "closed"}
+        {state.isSettingsOpen ? "open" : "closed"}
       </div>
     );
     },
@@ -66,6 +73,29 @@ describe("App header", () => {
     expect(
       document.querySelector('[data-testid="settings-state"]')?.textContent,
     ).toBe("open");
+  });
+});
+
+describe("Listen tab pulse", () => {
+  it("runs while audio plays on another tab and stops on Listen", async () => {
+    render(<App />);
+    const listenTab = screen.getByRole("link", { name: "Listen" });
+    const getBarProgress = () => 0.5;
+    expect(listenTab.className).not.toContain("is-playing");
+
+    act(() => setGetBarProgress(getBarProgress));
+    expect(listenTab.className).toContain("is-playing");
+    expect(useBarPulse).toHaveBeenLastCalledWith({ current: listenTab }, getBarProgress);
+
+    await userEvent.click(listenTab);
+    expect(listenTab.className).not.toContain("is-playing");
+    expect(useBarPulse).toHaveBeenLastCalledWith({ current: listenTab }, null);
+
+    await userEvent.click(screen.getByRole("link", { name: "FAQ" }));
+    expect(listenTab.className).toContain("is-playing");
+
+    act(() => setGetBarProgress(null));
+    expect(listenTab.className).not.toContain("is-playing");
   });
 });
 
