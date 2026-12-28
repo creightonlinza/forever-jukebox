@@ -284,6 +284,24 @@ describe("playlist entries queued from search", () => {
     expect(useAppStore.getState().lastJobId).toBe(jobId);
   });
 
+  it("takes the tuning of a favorite saved for the job", async () => {
+    vi.mocked(fetchJobBySource).mockResolvedValue({ id: jobId, status: "downloading" } as never);
+    useAppStore.setState({
+      favorites: [
+        { uniqueSongId: jobId, title: "", artist: "", duration: null, sourceType: "youtube", tuningParams: "jb=1" },
+      ],
+    });
+
+    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
+      playlistLoad: true,
+      selectedTrack: queued,
+    });
+
+    const { playlist, tuningParams } = useAppStore.getState();
+    expect(tuningParams).toBe("jb=1");
+    expect(playlist.tracks[1].tuningParams).toBe("jb=1");
+  });
+
   it("stores the id of a job that already exists for the video", async () => {
     vi.mocked(fetchJobBySource).mockResolvedValue({
       id: jobId,

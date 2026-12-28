@@ -20,6 +20,7 @@ import { formatErrorForDisplay } from "../errorDisplay";
 import {
   favoriteDisplayArtist,
   favoriteToPlaylistTrack,
+  favoriteTuningParams,
   filterFavorites,
   maxFavorites,
   sortFavoritesForDisplay,
@@ -35,7 +36,7 @@ import {
   type TopSongsListTabId,
 } from "../store";
 import { isLikelyJobId } from "../identity";
-import { urlForTrack } from "../tabs";
+import { pathForTrack, urlForTrack } from "../tabs";
 import { showToast } from "../ui";
 import {
   createSyncCode,
@@ -125,6 +126,26 @@ function nextFavoritesSort(
   return { key, direction: prev.direction === "asc" ? "desc" : "asc" };
 }
 
+// Shown for saved tuning in any play mode, since a switch to jukebox applies it.
+function TuneIcon({ tuningParams }: { tuningParams?: string | null }) {
+  const { t } = useTranslation();
+  if (!tuningParams) {
+    return null;
+  }
+  return (
+    <>
+      {" "}
+      <span
+        className="material-symbols-outlined favorite-tune-icon"
+        aria-hidden="true"
+        title={t("favorites.customTuning")}
+      >
+        tune
+      </span>
+    </>
+  );
+}
+
 function SongList({
   tabId,
   state,
@@ -135,6 +156,8 @@ function SongList({
   hidden: boolean;
 }) {
   const { t } = useTranslation();
+  const favorites = useAppStore((s) => s.favorites);
+  const playMode = useAppStore((s) => s.playMode);
   const config = LIST_CONFIG[tabId];
   const className = hidden ? "top-list hidden" : "top-list";
   if (state.kind === "message") {
@@ -166,11 +189,12 @@ function SongList({
           title,
           artist,
           duration: null,
+          tuningParams: favoriteTuningParams(favorites, item),
         };
         return (
           <li key={key} className="top-list-item">
             <a
-              href={`/listen/${encodeURIComponent(listenId)}`}
+              href={pathForTrack(listenId, playlistTrack.tuningParams, playMode)}
               data-track-id={listenId}
               data-playlist-id={playlistTrack.id}
               data-source-type={sourceType}
@@ -187,6 +211,7 @@ function SongList({
               }}
             >
               {label}
+              <TuneIcon tuningParams={playlistTrack.tuningParams} />
             </a>
             <PlaylistAddButton
               title={playlistTrack.title}
@@ -468,19 +493,7 @@ function FavoritesList({ query }: { query: string }) {
                   }}
                 >
                   {titleText}
-                  {item.tuningParams &&
-                  (item.playMode ?? "jukebox") === "jukebox" ? (
-                    <>
-                      {" "}
-                      <span
-                        className="material-symbols-outlined favorite-tune-icon"
-                        aria-hidden="true"
-                        title={t("favorites.customTuning")}
-                      >
-                        tune
-                      </span>
-                    </>
-                  ) : null}
+                  <TuneIcon tuningParams={item.tuningParams} />
                 </a>
               </td>
               <td className="favorite-artist-cell">

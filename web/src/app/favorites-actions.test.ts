@@ -21,7 +21,7 @@ import {
   updateFavorites,
 } from "./favorites-actions";
 import { DEFAULT_JUKEBOX_CONFIG } from "@forever-jukebox/shared";
-import { syncTuningParamsState, writeTuningParamsToUrl } from "./tuning";
+import { syncTuningParamsState } from "./tuning";
 
 vi.mock("./ui", () => ({ showToast: vi.fn() }));
 // Keep the real canonicalizer (the drift check depends on it); stub only the
@@ -29,7 +29,6 @@ vi.mock("./ui", () => ({ showToast: vi.fn() }));
 vi.mock("./tuning", async (importActual) => ({
   ...(await importActual<typeof import("./tuning")>()),
   syncTuningParamsState: vi.fn(() => null),
-  writeTuningParamsToUrl: vi.fn(),
 }));
 vi.mock("./api", () => ({
   fetchFavoritesSync: vi.fn(async () => []),
@@ -368,6 +367,20 @@ describe("favorites actions", () => {
     expect(favorites[0].tuningParams).toBe("jb=1&thresh=60");
   });
 
+  it("keeps a stored audio mode this device cannot play on a play mode change", async () => {
+    const tuningParams = "thresh=42&am=instrumental";
+    setupFavorites([{ ...favorite("a3f3c0dc73c6476c9db95c227f9206f2"), tuningParams }]);
+    useAppStore.setState({ analysisLoaded: true, playMode: "autocanonizer" });
+    vi.mocked(syncTuningParamsState).mockReturnValueOnce("thresh=42");
+
+    toggleFavorite();
+    await flushMicrotasks();
+
+    expect(useAppStore.getState().favorites).toEqual([
+      expect.objectContaining({ playMode: "autocanonizer", tuningParams }),
+    ]);
+  });
+
   it("saves the live tuning with a favorite added outside jukebox mode", async () => {
     setupFavorites([]);
     useAppStore.setState({ analysisLoaded: true, playMode: "wubmachine" });
@@ -422,7 +435,7 @@ describe("favorites actions", () => {
       expect(useAppStore.getState().favorites).toEqual([kept]);
     });
 
-    it("loads the tuning of an autocanonizer favorite without writing it to the URL", () => {
+    it("loads the tuning of an autocanonizer favorite", () => {
       const tuned = {
         ...favorite("a3f3c0dc73c6476c9db95c227f9206f2"),
         tuningParams: "jb=1",
@@ -433,12 +446,10 @@ describe("favorites actions", () => {
         navigateToTabWithState: vi.fn(),
         playMode: "autocanonizer",
       });
-      vi.mocked(writeTuningParamsToUrl).mockClear();
 
       selectFavorite(tuned.uniqueSongId, "youtube");
 
       expect(useAppStore.getState().tuningParams).toBe("jb=1");
-      expect(writeTuningParamsToUrl).not.toHaveBeenCalled();
     });
 
     it("loads a source-id favorite without a missing-job prune", () => {

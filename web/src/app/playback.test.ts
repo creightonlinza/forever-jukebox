@@ -239,7 +239,9 @@ function createContext(overrides?: Partial<AppContext>): TestAppContext {
     play: vi.fn(),
     stopJukebox: vi.fn(),
     resetStats: vi.fn(),
-    clearDeletedEdges: vi.fn(),
+    clearDeletedEdges: vi.fn(() => {
+      userAnchorEdgeId = null;
+    }),
     deleteEdge: vi.fn(),
     seekToBeat: vi.fn(),
     setForceBranch: vi.fn(),

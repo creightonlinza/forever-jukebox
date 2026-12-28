@@ -228,3 +228,17 @@ export function findCurrentFavorite(
     ) ?? null
   );
 }
+
+// Tuning saved with a track's favorite, for a track picked outside the Favorites list.
+export function favoriteTuningParams(
+  favorites: FavoriteTrack[],
+  track: { id?: string; source_id?: string; source_provider?: string | null },
+): string | null {
+  const favorite = findCurrentFavorite(favorites, {
+    lastTrackId: track.id ?? null,
+    lastJobId: null,
+    lastSourceId: track.source_id ?? null,
+    lastSourceProvider: track.source_provider ?? null,
+  });
+  return favorite?.tuningParams ?? null;
+}

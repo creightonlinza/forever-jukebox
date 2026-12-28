@@ -144,6 +144,46 @@ describe("search flows", () => {
     );
   });
 
+  describe("picking a favorited track", () => {
+    const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
+    const response = { status: "complete", id: jobId, source_id: "yt1", source_provider: "youtube", result: {} };
+
+    // The URL and the analysis both read the tuning from the store.
+    async function expectTunedLoad(run: (deps: SearchDeps) => Promise<unknown>) {
+      const deps = createDeps();
+      const seen: (string | null)[] = [];
+      const readTuning = () => seen.push(useAppStore.getState().tuningParams);
+      deps.onNormalTrackSelected = vi.fn();
+      deps.resetForNewTrack = vi.fn(() => useAppStore.setState({ tuningParams: null }));
+      deps.updateTrackUrl = vi.fn(readTuning);
+      deps.applyAnalysisResult = vi.fn(() => Boolean(readTuning()));
+      deps.pollAnalysis = vi.fn(async () => void readTuning());
+      useAppStore.setState({
+        activeTabId: "play",
+        favorites: [
+          { uniqueSongId: jobId, title: "Song", artist: "Artist", duration: null, sourceType: "youtube", tuningParams: "jb=1" },
+        ],
+      });
+
+      await run(deps);
+
+      expect(seen).toEqual(["jb=1", "jb=1"]);
+      expect(deps.onNormalTrackSelected).toHaveBeenCalledWith(
+        expect.objectContaining({ id: jobId, tuningParams: "jb=1" }),
+      );
+    }
+
+    it("loads its saved tuning from an existing job", async () => {
+      vi.mocked(api.fetchJobByTrack).mockResolvedValue(response as never);
+      await expectTunedLoad((deps) => tryLoadExistingTrackByName(createContext(), deps, "Song", "Artist"));
+    });
+
+    it("loads its saved tuning from a youtube match", async () => {
+      vi.mocked(api.startYoutubeAnalysis).mockResolvedValue(response as never);
+      await expectTunedLoad((deps) => startYoutubeAnalysisFlow(createContext(), deps, "yt1", "Song", "Artist"));
+    });
+  });
+
   it("returns false for missing existing analysis so caller can continue to YouTube matching", async () => {
     const context = createContext();
     const deps = createDeps();
@@ -297,12 +337,17 @@ describe("search flows", () => {
     it("adds a spotify result with a job, keeps the results and starts nothing", () => {
       const deps = createDeps();
       setSearchRuntime(createContext(), deps);
-      useAppStore.setState(filledSearch);
+      useAppStore.setState({
+        ...filledSearch,
+        favorites: [
+          { uniqueSongId: "job-1", title: "Song", artist: "Artist", duration: 200, sourceType: "soundcloud", tuningParams: "jb=1" },
+        ],
+      });
 
       addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: "job-1", sourceProvider: "soundcloud" });
 
       expect(addToPlaylist).toHaveBeenCalledWith(
-        { id: "job-1", sourceType: "soundcloud", title: "Song", artist: "Artist", duration: 200 },
+        { id: "job-1", sourceType: "soundcloud", title: "Song", artist: "Artist", duration: 200, tuningParams: "jb=1" },
         "search",
       );
       expect(useAppStore.getState().searchQuery).toBe("song");

@@ -13,12 +13,12 @@ export function selectTrack(
     return;
   }
   const context = getAppContext();
-  useAppStore
-    .getState()
-    .navigateToTabWithState("play", { trackId, tuningParams: null });
+  const options = { preserveUrlTuning: true, selectedTrack };
+  useAppStore.setState({ tuningParams: selectedTrack?.tuningParams ?? null });
+  useAppStore.getState().navigateToTabWithState("play", { trackId });
   if (isLikelyJobId(trackId)) {
-    void loadTrackByJobId(context, deps, trackId, { selectedTrack });
+    void loadTrackByJobId(context, deps, trackId, options);
     return;
   }
-  void loadTrackById(context, deps, trackId, { selectedTrack });
+  void loadTrackById(context, deps, trackId, options);
 }

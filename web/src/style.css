@@ -1298,7 +1298,7 @@ button.is-loading::after {
   text-decoration: underline;
 }
 
-.favorite-row .favorite-tune-icon {
+.favorite-tune-icon {
   font-size: 14px;
   line-height: 1;
   vertical-align: middle;

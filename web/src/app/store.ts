@@ -161,7 +161,6 @@ type Actions = {
     options?: {
       replace?: boolean;
       trackId?: string | null;
-      tuningParams?: string | null;
     },
   ) => void;
   navigateToTrackWithState: (
@@ -313,13 +312,11 @@ const createUiSlice: Slice<
       const state = get();
       const trackId =
         options && "trackId" in options ? options.trackId : getCurrentJobId();
-      const tuningParams =
-        options && "tuningParams" in options
-          ? options.tuningParams
-          : state.tuningParams;
       const path = pathForTab(tabId, trackId);
       const search =
-        tabId === "play" ? buildSearchParams(tuningParams, state.playMode) : "";
+        tabId === "play"
+          ? buildSearchParams(state.tuningParams, state.playMode)
+          : "";
       queueNavigation(`${path}${search}`, options?.replace);
     },
     navigateToTrackWithState: (trackId, options) => {

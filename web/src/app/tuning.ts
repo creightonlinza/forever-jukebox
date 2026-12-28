@@ -344,7 +344,7 @@ export function savedTuningParamsEquivalent(
 
 // Serializes the am/ai pair for URLs and stored tuning params; "off" emits
 // nothing.
-export function appendAudioModeParams(
+function appendAudioModeParams(
   params: URLSearchParams,
   audioMode: JukeboxAudioMode,
   audioIntensity: number,
@@ -372,12 +372,15 @@ export function syncTuningParamsState(context: AppContext): string | null {
   return useAppStore.getState().tuningParams;
 }
 
-// Writes only onto a Listen entry; a replace keeps the entry's history state.
+// Writes only onto a jukebox Listen entry; a replace keeps the entry's history state.
 export function writeTuningParamsToUrl(
   tuningParams: string | null,
   replace = true,
 ) {
-  if (!window.location.pathname.startsWith("/listen")) {
+  if (
+    useAppStore.getState().playMode !== "jukebox" ||
+    !window.location.pathname.startsWith("/listen")
+  ) {
     return;
   }
   const url = new URL(window.location.href);

@@ -1,5 +1,6 @@
 import type { AppContext } from "./context";
 import { isLikelyJobId } from "./identity";
+import { favoriteTuningParams } from "./favorites";
 import { getCurrentTrackId, hasFailedTrackLoad, useAppStore } from "./store";
 import type { PlaybackDeps } from "./playback";
 import { loadTrackById, prepareCarriedAudioMode } from "./playback";
@@ -8,10 +9,10 @@ import { getTuningParamsStringFromUrl } from "./tuning";
 // Tuning kept for a track on this device; its playlist entry is the newest copy.
 function savedTuningParams(trackId: string): string | null {
   const { favorites, playlist } = useAppStore.getState();
-  const saved =
-    playlist.tracks.find((track) => track.id === trackId) ??
-    favorites.find((favorite) => favorite.uniqueSongId === trackId);
-  return saved?.tuningParams ?? null;
+  const entry = playlist.tracks.find((track) => track.id === trackId);
+  return entry
+    ? (entry.tuningParams ?? null)
+    : favoriteTuningParams(favorites, { id: trackId });
 }
 
 export async function handleRouteChange(

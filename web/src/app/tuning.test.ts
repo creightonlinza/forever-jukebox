@@ -402,10 +402,14 @@ describe("tuning params", () => {
     );
   });
 
-  it("writes tuning only onto a Listen URL", () => {
-    setWindowUrl("http://localhost/search");
+  it.each([
+    ["/search", "jukebox"],
+    ["/listen/abc?mode=autocanonizer", "autocanonizer"],
+  ] as const)("does not write tuning onto %s in %s mode", (path, playMode) => {
+    setWindowUrl(`http://localhost${path}`);
+    useAppStore.setState({ playMode });
     writeTuningParamsToUrl("jb=1", true);
-    expect(window.location.href).toBe("http://localhost/search");
+    expect(window.location.href).toBe(`http://localhost${path}`);
   });
 
   it("ignores malformed bp values", () => {

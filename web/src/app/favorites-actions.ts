@@ -24,7 +24,7 @@ import { loadTrackById, loadTrackByJobId } from "./playback";
 import { setPlayMode } from "./playback-ui";
 import { getAppContext, getPlaybackDeps } from "./runtime";
 import { useAppStore } from "./store";
-import { syncTuningParamsState, writeTuningParamsToUrl } from "./tuning";
+import { savedTuningParamsEquivalent, syncTuningParamsState } from "./tuning";
 import { showToast } from "./ui";
 import i18n from "./i18n";
 
@@ -405,10 +405,6 @@ export function updateFavorites(
     return "youtube";
   }
 
-  function getFavoriteTuningParams() {
-    return syncTuningParamsState(getAppContext());
-  }
-
   // The React play menu derives the star button from the store
   // (findCurrentFavorite + favoriteToggleBusy).
   function setFavoriteToggleLoading(busy: boolean) {
@@ -441,7 +437,7 @@ export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
       artist,
       duration: useAppStore.getState().trackDurationSec,
       sourceType: inferredSourceType,
-      tuningParams: getFavoriteTuningParams(),
+      tuningParams: syncTuningParamsState(getAppContext()),
     };
     const result = addFavorite(useAppStore.getState().favorites, track);
     if (result.status === "added") {
@@ -536,9 +532,6 @@ export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
       setPlayMode(desiredMode);
     }
     useAppStore.setState({ tuningParams: favorite?.tuningParams ?? null });
-    if (desiredMode === "jukebox") {
-      writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
-    }
     const sourceType: FavoriteTrack["sourceType"] =
       sourceTypeRaw === "upload" ||
       sourceTypeRaw === "youtube" ||
@@ -616,7 +609,7 @@ export function removeFavoriteWithToast(favoriteId: string) {
       artist,
       duration: useAppStore.getState().trackDurationSec,
       sourceType: getCurrentFavoriteSourceType(),
-      tuningParams: getFavoriteTuningParams(),
+      tuningParams: syncTuningParamsState(getAppContext()),
       // Only the non-default mode is stored; absence means jukebox.
       playMode: storedPlayMode(useAppStore.getState().playMode),
     };
@@ -660,7 +653,12 @@ export function removeFavoriteWithToast(favoriteId: string) {
   // Re-captures tuning + play mode onto the matched favorite, keeping its
   // stored id (which may be a legacy source id rather than the current one).
   async function updateFavoriteTuning(currentFavorite: FavoriteTrack) {
-    const tuningParams = getFavoriteTuningParams();
+    const live = syncTuningParamsState(getAppContext());
+    const stored = currentFavorite.tuningParams ?? null;
+    // Equivalent stored tuning stays, since it can hold an audio mode this device cannot play.
+    const tuningParams = savedTuningParamsEquivalent(live, stored, getAppContext().defaultConfig)
+      ? stored
+      : live;
     const playMode = storedPlayMode(useAppStore.getState().playMode);
     const showLoading = shouldShowFavoriteToggleLoading();
     if (showLoading) {

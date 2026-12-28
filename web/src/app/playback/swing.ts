@@ -106,9 +106,7 @@ export function prepareSwingMode(context: AppContext) {
       });
       updateVizVisibility();
       syncTuningParamsState(context);
-      if (useAppStore.getState().playMode === "jukebox") {
-        writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
-      }
+      writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
       updatePlayButton();
       showToast(i18n.t("playback.swingFailed"), {
         icon: "error",

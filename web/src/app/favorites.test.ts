@@ -3,6 +3,7 @@ import {
   addFavorite,
   configureMaxFavorites,
   favoriteDisplayArtist,
+  favoriteTuningParams,
   filterFavorites,
   isFavorite,
   loadFavorites,
@@ -359,6 +360,23 @@ describe("favorites", () => {
     const loaded = loadFavorites();
     expect(loaded.find((item) => item.uniqueSongId === "1")?.tuningParams).toBe("ah=1");
     expect(loaded.find((item) => item.uniqueSongId === "2")?.tuningParams).toBe("jb=1&ah=1&d=2,8");
+  });
+
+  it("finds saved tuning by job id or by an older favorite's source id", () => {
+    const saved = (uniqueSongId: string, tuningParams: string | null) => ({
+      uniqueSongId,
+      title: "Song",
+      artist: "",
+      duration: null,
+      sourceType: "youtube" as const,
+      tuningParams,
+    });
+    const track = { id: "job-1", source_id: "yt-1", source_provider: "youtube" };
+
+    expect(favoriteTuningParams([saved("job-1", "jb=1")], track)).toBe("jb=1");
+    expect(favoriteTuningParams([saved("yt-1", "jb=1")], track)).toBe("jb=1");
+    expect(favoriteTuningParams([saved("job-1", null)], track)).toBeNull();
+    expect(favoriteTuningParams([saved("job-2", "jb=1")], track)).toBeNull();
   });
 
   it("handles sync code normalization", () => {

@@ -17,6 +17,7 @@ import {
   isAnalysisInProgress,
 } from "./analysisStatus";
 import { formatErrorForDisplay } from "./errorDisplay";
+import { favoriteTuningParams } from "./favorites";
 import {
   DEFAULT_SEARCH_HINT,
   DEFAULT_SEARCH_RESULTS,
@@ -127,13 +128,15 @@ export async function startYoutubeAnalysisFlow(
     throw new Error("Invalid job response");
   }
   const jobId = response.id;
+  const tuningParams = favoriteTuningParams(useAppStore.getState().favorites, response);
+  useAppStore.setState({ tuningParams });
   deps.onNormalTrackSelected?.({
     id: jobId,
     sourceType: "youtube",
     title,
     artist,
     duration: null,
-    tuningParams: null,
+    tuningParams,
   });
   useAppStore.setState({ lastTrackId: jobId });
   useAppStore.setState({ lastJobId: jobId });
@@ -228,15 +231,17 @@ export async function tryLoadExistingTrackByName(
       response.source_provider === "upload"
         ? response.source_provider
         : "youtube";
+    const tuningParams = favoriteTuningParams(useAppStore.getState().favorites, response);
     deps.onNormalTrackSelected?.({
       id: jobId,
       sourceType,
       title,
       artist,
       duration: null,
-      tuningParams: null,
+      tuningParams,
     });
     deps.resetForNewTrack({ clearTuning: true });
+    useAppStore.setState({ tuningParams });
     const generation = getLoadGeneration();
     resetSearchUI(context);
     useAppStore.setState({ audioLoaded: false });
@@ -418,6 +423,10 @@ function addSpotifyMatch(
         title: name,
         artist,
         duration: Number.isFinite(duration) ? duration : null,
+        tuningParams: favoriteTuningParams(useAppStore.getState().favorites, {
+          id: jobId,
+          source_provider: sourceProvider,
+        }),
       },
       "search",
     );

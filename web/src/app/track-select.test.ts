@@ -56,5 +56,34 @@ describe("selectTrack", () => {
       }),
     );
     expect(loadTrackByJobId).not.toHaveBeenCalled();
+    expect(useAppStore.getState().tuningParams).toBeNull();
+  });
+
+  it.each([
+    ["jukebox", "?jb=1"],
+    ["autocanonizer", "?mode=autocanonizer"],
+  ] as const)("loads saved tuning and stays in %s", (playMode, search) => {
+    const id = "a3f3c0dc73c6476c9db95c227f9206f2";
+    useAppStore.setState({ playMode, tuningParams: "thresh=25" });
+
+    selectTrack(id, {
+      id,
+      sourceType: "youtube",
+      title: "Tuned",
+      artist: "Artist",
+      duration: null,
+      tuningParams: "jb=1",
+    });
+
+    const state = useAppStore.getState();
+    expect(state.tuningParams).toBe("jb=1");
+    expect(state.playMode).toBe(playMode);
+    expect(state.navigationRequest?.to).toBe(`/listen/${id}${search}`);
+    expect(loadTrackByJobId).toHaveBeenCalledWith(
+      {},
+      {},
+      id,
+      expect.objectContaining({ preserveUrlTuning: true }),
+    );
   });
 });

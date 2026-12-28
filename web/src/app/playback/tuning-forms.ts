@@ -8,7 +8,6 @@ import { storeBranchStatsEnabled, storeCustomAnchorEnabled } from "../extrasMode
 import { discardCustomAnchorEdit, exitCustomAnchorEdit } from "./custom-anchor";
 import { useAppStore } from "../store";
 import {
-  appendAudioModeParams,
   getAnchorParam,
   getDeletedEdgeIds,
   resetAudioModeToOff,
@@ -452,16 +451,6 @@ export function resetTuningDefaults(context: AppContext) {
     jukebox?.setData(data);
   }
   syncDeletedEdgeState(context);
-  // Serialize am/ai only in jukebox mode — autocanonizer URLs carry no tuning.
-  const { jukeboxAudioMode, audioIntensity, playMode } = useAppStore.getState();
-  const audioModeParams = new URLSearchParams();
-  if (playMode === "jukebox") {
-    appendAudioModeParams(audioModeParams, jukeboxAudioMode, audioIntensity);
-  }
-  const serialized = audioModeParams.toString();
-  useAppStore.setState({
-    tuningParams: serialized.length > 0 ? serialized : null,
-  });
   writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
   updateTrackInfo(context);
 }
