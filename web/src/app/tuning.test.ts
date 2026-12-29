@@ -6,6 +6,7 @@ import type { AnchorParam } from "@forever-jukebox/shared";
 import {
   applyTuningParamsToEngine,
   canonicalizeTuningParams,
+  commitTuning,
   getAnchorParam,
   getDeletedEdgeIds,
   getTuningParamsFromEngine,
@@ -372,6 +373,40 @@ describe("tuning params", () => {
     const result = syncTuningParamsState(context);
     expect(result).toBe("jb=1");
     expect(useAppStore.getState().tuningParams).toBe("jb=1");
+  });
+
+  describe("committing an edit", () => {
+    const entry = { id: "job-a", sourceType: "youtube" as const, title: "A", artist: "", duration: null };
+    const next = { ...entry, id: "job-b", tuningParams: "thresh=50" };
+
+    it.each([[true, "jb=1"], [false, undefined]])("saves it to the loaded entry (jb: %s)", (justBackwards, saved) => {
+      const setItem = vi.fn();
+      vi.stubGlobal("localStorage", { setItem });
+      useAppStore.setState({
+        analysisLoaded: true,
+        lastTrackId: next.id,
+        playlist: { tracks: [entry, next], currentIndex: 1 },
+      });
+
+      commitTuning(createContext({ justBackwards }));
+
+      const { tracks } = useAppStore.getState().playlist;
+      expect(tracks.map((track) => track.tuningParams)).toEqual([undefined, saved]);
+      expect(JSON.parse(setItem.mock.lastCall?.[1]).tracks).toEqual(tracks);
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ["is another track", { analysisLoaded: true, lastTrackId: entry.id }],
+      ["is still loading", { analysisLoaded: false, lastTrackId: next.id }],
+    ])("leaves the active entry unchanged while it %s", (_, state) => {
+      const playlist = { tracks: [entry, next], currentIndex: 1 };
+      useAppStore.setState({ ...state, playlist });
+
+      commitTuning(createContext({ justBackwards: true }));
+
+      expect(useAppStore.getState().playlist).toEqual(playlist);
+    });
   });
 
   it("writes and clears tuning params in the URL", () => {

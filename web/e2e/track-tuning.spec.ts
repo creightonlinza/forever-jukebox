@@ -31,6 +31,17 @@ async function pickFromTop(page: Page, track: TopTrack) {
   await page.locator(`#top-songs a[data-track-id="${track.id}"]`).click();
 }
 
+async function addToPlaylistFromTop(page: Page, track: TopTrack) {
+  await page.locator('[data-tab-button="top"]').click();
+  const row = page.locator("#top-songs .top-list-item", {
+    has: page.locator(`a[data-track-id="${track.id}"]`),
+  });
+  await row.hover();
+  await row.locator(".playlist-add-button").click();
+  await expectToast(page, "Added to playlist");
+  await page.locator('[data-tab-button="play"]').click();
+}
+
 test.describe("a track keeps its tuning in every play mode", () => {
   let a: TopTrack;
   let b: TopTrack;
@@ -76,20 +87,29 @@ test.describe("a track keeps its tuning in every play mode", () => {
     await expectToast(page, "Added to Favorites");
     await loadTrackByDeepLink(page, a.id, TUNING);
     await setMode(page, "autocanonizer");
-    await page.locator('[data-tab-button="top"]').click();
-    const row = page.locator("#top-songs .top-list-item", {
-      has: page.locator(`a[data-track-id="${b.id}"]`),
-    });
-    await row.hover();
-    await row.locator(".playlist-add-button").click();
-    await expectToast(page, "Added to playlist");
-    await page.locator('[data-tab-button="play"]').click();
+    await addToPlaylistFromTop(page, b);
     await page.locator("#playlist-next").click();
     await expectLoaded(page, b);
     await page.locator("#playlist-previous").click();
     await expectLoaded(page, a, "?mode=autocanonizer");
     await setMode(page, "jukebox");
     await expect(page).toHaveURL(listenUrl(a, TUNING));
+  });
+
+  test("browser Back keeps a tuning edit on the playlist entry it leaves", async ({ page }) => {
+    await loadTrackByDeepLink(page, a.id, TUNING);
+    await addToPlaylistFromTop(page, b);
+    await page.locator("#playlist-next").click();
+    await expectLoaded(page, b);
+    await page.locator("#playlist-previous").click();
+    await expectLoaded(page, a, TUNING);
+    await page.locator("#tuning").click();
+    await page.locator("#tuning-reset").click();
+    await expect(page).toHaveURL(listenUrl(a, "?am=nightcore"));
+    await page.goBack();
+    await expectLoaded(page, b);
+    await page.locator("#playlist-previous").click();
+    await expectLoaded(page, a, "?am=nightcore");
   });
 
   test("Swing carried by an autocanonizer favorite renders after a switch to jukebox", async ({ page }) => {
@@ -143,6 +163,18 @@ test.describe("a favorited track picked outside Favorites loads its saved tuning
     await expectLoaded(page, a, "?mode=autocanonizer");
     await setMode(page, "jukebox");
     await expect(page).toHaveURL(listenUrl(a, TUNING));
+  });
+
+  test("still after the star saves only the mode outside jukebox", async ({ page }) => {
+    await loadTrackByDeepLink(page, a.id);
+    await setMode(page, "autocanonizer");
+    await page.locator("#favorite-toggle").click();
+    await expectToast(page, "Favorite updated");
+    await pickFromTop(page, b);
+    await expectLoaded(page, b, "?mode=autocanonizer");
+    await setMode(page, "jukebox");
+    await pickFromTop(page, a);
+    await expectLoaded(page, a, TUNING);
   });
 
   test("from search", async ({ page }) => {

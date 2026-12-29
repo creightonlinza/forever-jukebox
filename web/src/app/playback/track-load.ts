@@ -941,18 +941,6 @@ export function prepareCarriedAudioMode(context: AppContext) {
   maybePrepareInstrumentalMode(context);
 }
 
-// The URL holds no tuning outside jukebox mode, so a reload reads it from here.
-export function saveActivePlaylistTuning() {
-  const { analysisLoaded, lastTrackId, playlist } = useAppStore.getState();
-  const track = playlist.tracks[playlist.currentIndex];
-  // During a playlist switch the active entry is not the loaded track yet.
-  if (!analysisLoaded || !track || track.id !== lastTrackId) {
-    return;
-  }
-  syncActivePlaylistTrackFromLoaded();
-  savePlaylist(useAppStore.getState().playlist);
-}
-
 export function cancelPoll() {
   if (!pollController) {
     return;

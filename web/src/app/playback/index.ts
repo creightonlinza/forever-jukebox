@@ -55,7 +55,6 @@ export {
   pollAnalysis,
   prepareCarriedAudioMode,
   resetForNewTrack,
-  saveActivePlaylistTuning,
   tryLoadCachedAudio,
   type PlaybackDeps,
   type TrackLoadOptions,

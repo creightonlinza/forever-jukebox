@@ -345,39 +345,30 @@ describe("favorites actions", () => {
     expect(favorites[0].tuningParams).toBe("thresh=45");
   });
 
-  it("saves the live tuning with a play mode change", async () => {
-    const tuned = {
-      ...favorite("a3f3c0dc73c6476c9db95c227f9206f2"),
-      tuningParams: "jb=1&thresh=45",
-    };
+  it("saves only the play mode outside jukebox", async () => {
+    const tuned = { ...favorite("a3f3c0dc73c6476c9db95c227f9206f2"), tuningParams: "jb=1" };
     setupFavorites([tuned]);
-    useAppStore.setState({
-      analysisLoaded: true,
-      playMode: "autocanonizer",
-      tuningParams: "jb=1&thresh=60",
-    });
-    vi.mocked(syncTuningParamsState).mockReturnValueOnce("jb=1&thresh=60");
+    useAppStore.setState({ analysisLoaded: true, playMode: "autocanonizer" });
 
     toggleFavorite();
     await flushMicrotasks();
 
-    const favorites = useAppStore.getState().favorites;
-    expect(favorites).toHaveLength(1);
-    expect(favorites[0].playMode).toBe("autocanonizer");
-    expect(favorites[0].tuningParams).toBe("jb=1&thresh=60");
+    expect(useAppStore.getState().favorites).toEqual([{ ...tuned, playMode: "autocanonizer" }]);
   });
 
   it("keeps a stored audio mode this device cannot play on a play mode change", async () => {
     const tuningParams = "thresh=42&am=instrumental";
-    setupFavorites([{ ...favorite("a3f3c0dc73c6476c9db95c227f9206f2"), tuningParams }]);
-    useAppStore.setState({ analysisLoaded: true, playMode: "autocanonizer" });
+    setupFavorites([
+      { ...favorite("a3f3c0dc73c6476c9db95c227f9206f2"), tuningParams, playMode: "autocanonizer" },
+    ]);
+    useAppStore.setState({ analysisLoaded: true, playMode: "jukebox" });
     vi.mocked(syncTuningParamsState).mockReturnValueOnce("thresh=42");
 
     toggleFavorite();
     await flushMicrotasks();
 
     expect(useAppStore.getState().favorites).toEqual([
-      expect.objectContaining({ playMode: "autocanonizer", tuningParams }),
+      expect.objectContaining({ playMode: undefined, tuningParams }),
     ]);
   });
 

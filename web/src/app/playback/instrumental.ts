@@ -1,10 +1,6 @@
 import type { AppContext } from "../context";
 import { useAppStore } from "../store";
-import {
-  resetAudioModeToOff,
-  syncTuningParamsState,
-  writeTuningParamsToUrl,
-} from "../tuning";
+import { commitTuning, resetAudioModeToOff } from "../tuning";
 import { showToast } from "../ui";
 import { renderInstrumentalBuffer } from "@forever-jukebox/shared/audio/instrumentalRenderer";
 import { updatePlayButton, updateVizVisibility } from "./status-ui";
@@ -103,8 +99,7 @@ export function prepareInstrumentalMode(context: AppContext) {
         loadingStep: null,
       });
       updateVizVisibility();
-      syncTuningParamsState(context);
-      writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
+      commitTuning(context);
       updatePlayButton();
       showToast(i18n.t("playback.instrumentalFailed"), {
         icon: "error",

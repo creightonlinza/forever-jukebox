@@ -21,7 +21,6 @@ import {
   maybePrepareWubMachine,
   openExtras,
   prepareCarriedAudioMode,
-  saveActivePlaylistTuning,
   startAutocanonizerPlayback,
   startJukeboxFromBeat,
   startWubMachinePlayback,
@@ -40,9 +39,8 @@ import {
 } from "./runtime";
 import { getCurrentJobId, useAppStore } from "./store";
 import {
+  commitTuning,
   getTuningParamsFromEngine,
-  serializeParams,
-  writeTuningParamsToUrl,
 } from "./tuning";
 import { setAnalysisStatus, showToast } from "./ui";
 import { isEditableTarget } from "@forever-jukebox/shared/ui/editableTarget";
@@ -165,7 +163,7 @@ export function deleteSelectedBranch(): void {
     jukebox.resizeActive();
     syncDeletedEdgeState(context);
     updateTrackInfo(context);
-    writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
+    commitTuning(context);
     clearSelectedEdge(jukebox);
     showToast(
       resetsAnchor ? i18n.t("playback.anchorReset") : i18n.t("playback.branchDeleted"),
@@ -405,10 +403,7 @@ export function setWubMachineLoop(checked: boolean): void {
     } else {
       jukebox.setSelectedEdgeActive(edge);
     }
-    const tuningParams = getTuningParamsFromEngine(context);
-    const result = serializeParams(tuningParams);
-    useAppStore.setState({ tuningParams: result.length > 0 ? result : null });
-    writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
+    commitTuning(context);
     showToast(
       nextAnchor ? i18n.t("playback.anchorSet") : i18n.t("playback.anchorReset"),
     );
@@ -730,7 +725,6 @@ export function setPlayMode(mode: PlayMode): void {
       // tab back to "tuning".
       useAppStore.setState({ tuningModalTab: "tuning" });
       exitCustomAnchorEdit(context);
-      saveActivePlaylistTuning();
     }
     autocanonizer.setVisible(mode === "autocanonizer");
     wubmachine.setVisible(mode === "wubmachine");

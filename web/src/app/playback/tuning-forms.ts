@@ -8,11 +8,11 @@ import { storeBranchStatsEnabled, storeCustomAnchorEnabled } from "../extrasMode
 import { discardCustomAnchorEdit, exitCustomAnchorEdit } from "./custom-anchor";
 import { useAppStore } from "../store";
 import {
+  commitTuning,
   getAnchorParam,
   getDeletedEdgeIds,
   resetAudioModeToOff,
   syncTuningParamsState,
-  writeTuningParamsToUrl,
 } from "../tuning";
 import { clearModeLoadingStep, showToast } from "../ui";
 import {
@@ -239,8 +239,7 @@ export function applyExtrasChanges(
   ) {
     trackAudioModeChange(nextAudioMode, nextAudioIntensity);
   }
-  syncTuningParamsState(context);
-  writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
+  commitTuning(context);
   return {
     branchStatsChanged:
       previousBranchStatsEnabled !== useAppStore.getState().branchStatsEnabled,
@@ -272,8 +271,7 @@ export function resetExtrasDefaults(context: AppContext) {
   ) {
     engine.syncToPlaybackPosition();
   }
-  syncTuningParamsState(context);
-  writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
+  commitTuning(context);
 }
 
 export type TuningFormValues = {
@@ -423,8 +421,7 @@ export function applyTuningChanges(
   for (const control of changedTuningControls(previousForm, form)) {
     trackEvent("tune", { control });
   }
-  syncTuningParamsState(context);
-  writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
+  commitTuning(context);
   closeTuning();
   return {
     ...form,
@@ -451,6 +448,6 @@ export function resetTuningDefaults(context: AppContext) {
     jukebox?.setData(data);
   }
   syncDeletedEdgeState(context);
-  writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
+  commitTuning(context);
   updateTrackInfo(context);
 }

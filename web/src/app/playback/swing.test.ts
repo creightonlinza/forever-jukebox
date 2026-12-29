@@ -21,8 +21,7 @@ vi.mock("@forever-jukebox/shared/audio/swingRenderer", () => ({
   renderSwingBuffer: vi.fn(),
 }));
 vi.mock("../tuning", () => ({
-  syncTuningParamsState: vi.fn(() => null),
-  writeTuningParamsToUrl: vi.fn(),
+  commitTuning: vi.fn(),
 }));
 vi.mock("../ui", () => ({ showToast: vi.fn() }));
 vi.mock("./status-ui", () => ({

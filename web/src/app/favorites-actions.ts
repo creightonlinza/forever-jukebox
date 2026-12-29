@@ -655,11 +655,13 @@ export function removeFavoriteWithToast(favoriteId: string) {
   async function updateFavoriteTuning(currentFavorite: FavoriteTrack) {
     const live = syncTuningParamsState(getAppContext());
     const stored = currentFavorite.tuningParams ?? null;
-    // Equivalent stored tuning stays, since it can hold an audio mode this device cannot play.
-    const tuningParams = savedTuningParamsEquivalent(live, stored, getAppContext().defaultConfig)
-      ? stored
-      : live;
     const playMode = storedPlayMode(useAppStore.getState().playMode);
+    // Outside jukebox (a stored mode) the star compares only the mode, so it saves only that.
+    // Equivalent stored tuning stays, since it can hold an audio mode this device cannot play.
+    const tuningParams =
+      playMode || savedTuningParamsEquivalent(live, stored, getAppContext().defaultConfig)
+        ? stored
+        : live;
     const showLoading = shouldShowFavoriteToggleLoading();
     if (showLoading) {
       setFavoriteToggleLoading(true);

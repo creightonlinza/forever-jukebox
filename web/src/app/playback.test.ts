@@ -1359,37 +1359,6 @@ describe("playback tuning", () => {
 
       expect(renderSwingBuffer).not.toHaveBeenCalled();
     });
-
-    it.each(["jb=1", null])("saves live tuning %s to the playlist entry on leaving jukebox", (tuningParams) => {
-      createContext();
-      useAppStore.setState({
-        analysisLoaded: true,
-        lastTrackId: "job123",
-        playlist: { tracks: [{ ...entry, tuningParams: "thresh=50" }], currentIndex: 0 },
-        tuningParams,
-      });
-
-      setPlayMode("autocanonizer");
-
-      expect(useAppStore.getState().playlist.tracks[0].tuningParams ?? null).toBe(tuningParams);
-      const stored = JSON.parse(localStorage.getItem("fj-playlist") ?? "{}");
-      expect(stored.tracks[0].tuningParams ?? null).toBe(tuningParams);
-    });
-
-    it("leaves an active playlist entry that is not the loaded track unchanged", () => {
-      createContext();
-      const next = { ...entry, id: "job456", tuningParams: "thresh=50" };
-      useAppStore.setState({
-        analysisLoaded: true,
-        lastTrackId: "job123",
-        playlist: { tracks: [entry, next], currentIndex: 1 },
-        tuningParams: "jb=1",
-      });
-
-      setPlayMode("autocanonizer");
-
-      expect(useAppStore.getState().playlist.tracks).toEqual([entry, next]);
-    });
   });
 
   it("opens tuning modal on extras tab", () => {
@@ -2066,6 +2035,14 @@ describe("playback branch shortcuts", () => {
       context.engine.getVisualizationData as ReturnType<typeof vi.fn>
     ).mockReturnValue(nextVizData);
     const { handlers, showToast } = makeHandlers(context);
+    useAppStore.setState({
+      analysisLoaded: true,
+      lastTrackId: "job123",
+      playlist: {
+        tracks: [{ id: "job123", sourceType: "youtube", title: "A", artist: "", duration: null }],
+        currentIndex: 0,
+      },
+    });
     const setEvent = keyEvent("A");
 
     handlers.handleKeydown(setEvent);
@@ -2075,9 +2052,9 @@ describe("playback branch shortcuts", () => {
     expect(context.jukebox.setData).toHaveBeenCalledWith(nextVizData);
     expect(context.jukebox.setSelectedEdgeActive).toHaveBeenCalledWith(edge);
     expect(showToast).toHaveBeenCalledWith("Anchor branch set");
-    // The folded writeTuningParamsToUrl runs for real; assert the serialized
-    // anchor it persists to the store (and thus the URL).
+    // commitTuning runs for real: the store, the URL and the playlist entry hold the anchor.
     expect(useAppStore.getState().tuningParams).toBe("ab=7");
+    expect(useAppStore.getState().playlist.tracks[0].tuningParams).toBe("ab=7");
     expect(window.location.search).toBe("?ab=7");
 
     const resetEvent = keyEvent("a");

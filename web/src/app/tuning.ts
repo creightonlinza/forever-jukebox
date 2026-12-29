@@ -1,5 +1,6 @@
 import type { AppContext } from "./context";
 import { isInstrumentalModeAvailable } from "@forever-jukebox/shared/audio/instrumentalRenderer";
+import { replaceActivePlaylistTrack, savePlaylist } from "./playlist";
 import { useAppStore } from "./store";
 import {
   DEFAULT_MIN_LONG_BRANCH_PERCENT,
@@ -370,6 +371,20 @@ export function syncTuningParamsState(context: AppContext): string | null {
   const result = serializeParams(params);
   useAppStore.setState({ tuningParams: result.length > 0 ? result : null });
   return useAppStore.getState().tuningParams;
+}
+
+// Every tuning edit ends here, so the store, the URL and the playlist entry agree.
+export function commitTuning(context: AppContext) {
+  const tuningParams = syncTuningParamsState(context);
+  writeTuningParamsToUrl(tuningParams);
+  const { analysisLoaded, lastTrackId, playlist } = useAppStore.getState();
+  const track = playlist.tracks[playlist.currentIndex];
+  // During a track switch the active entry is not the loaded track yet.
+  if (analysisLoaded && track?.id === lastTrackId) {
+    const nextPlaylist = replaceActivePlaylistTrack(playlist, { ...track, tuningParams });
+    useAppStore.setState({ playlist: nextPlaylist });
+    savePlaylist(nextPlaylist);
+  }
 }
 
 // Writes only onto a jukebox Listen entry; a replace keeps the entry's history state.
