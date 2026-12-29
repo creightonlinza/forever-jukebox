@@ -193,6 +193,12 @@ export function FaqPanel() {
           <li>
             Add <strong>search results</strong> to your playlist without switching tracks.
           </li>
+          <li>
+            <strong>Favorites</strong> now load with their <strong>saved tuning</strong> wherever you pick them: Top Tracks, Trending, Recent or Search.
+          </li>
+          <li>
+            The <strong>Listen tab</strong> now pulses in time with the music while you browse other tabs.
+          </li>
         </ul>
 
         <h4>November 2026</h4>
