@@ -1,5 +1,6 @@
 import type { AppContext } from "./context";
 import { isInstrumentalModeAvailable } from "@forever-jukebox/shared/audio/instrumentalRenderer";
+import { replaceActivePlaylistTrack, savePlaylist } from "./playlist";
 import { useAppStore } from "./store";
 import {
   DEFAULT_MIN_LONG_BRANCH_PERCENT,
@@ -202,20 +203,15 @@ export function applyTuningParamsToEngine(
   context.engine.updateConfig(parsed.config);
   const { audioMode, audioIntensity } = parsed;
   if (audioMode) {
-    // Record the selection in state, but only arm the shared player and
-    // cowbell overlay in jukebox mode — autocanonizer ignores tuning.
+    // Only jukebox mode plays through this player and overlay, so arming them
+    // in the other modes is silent and ready for a mode switch.
     useAppStore.setState({ jukeboxAudioMode: audioMode, audioIntensity });
-    const inJukeboxMode = useAppStore.getState().playMode === "jukebox";
-    if (audioMode === "cowbell" && inJukeboxMode) {
+    if (audioMode === "cowbell") {
       context.cowbellOverlay.enable();
     } else {
       context.cowbellOverlay.disable();
     }
-    if (
-      audioMode !== "swing" &&
-      audioMode !== "instrumental" &&
-      inJukeboxMode
-    ) {
+    if (audioMode !== "swing" && audioMode !== "instrumental") {
       context.player.setJukeboxAudioMode(audioMode, audioIntensity);
     }
   }
@@ -349,7 +345,7 @@ export function savedTuningParamsEquivalent(
 
 // Serializes the am/ai pair for URLs and stored tuning params; "off" emits
 // nothing.
-export function appendAudioModeParams(
+function appendAudioModeParams(
   params: URLSearchParams,
   audioMode: JukeboxAudioMode,
   audioIntensity: number,
@@ -377,12 +373,29 @@ export function syncTuningParamsState(context: AppContext): string | null {
   return useAppStore.getState().tuningParams;
 }
 
-// Writes only onto a Listen entry; a replace keeps the entry's history state.
+// Every tuning edit ends here, so the store, the URL and the playlist entry agree.
+export function commitTuning(context: AppContext) {
+  const tuningParams = syncTuningParamsState(context);
+  writeTuningParamsToUrl(tuningParams);
+  const { analysisLoaded, lastTrackId, playlist } = useAppStore.getState();
+  const track = playlist.tracks[playlist.currentIndex];
+  // During a track switch the active entry is not the loaded track yet.
+  if (analysisLoaded && track?.id === lastTrackId) {
+    const nextPlaylist = replaceActivePlaylistTrack(playlist, { ...track, tuningParams });
+    useAppStore.setState({ playlist: nextPlaylist });
+    savePlaylist(nextPlaylist);
+  }
+}
+
+// Writes only onto a jukebox Listen entry; a replace keeps the entry's history state.
 export function writeTuningParamsToUrl(
   tuningParams: string | null,
   replace = true,
 ) {
-  if (!window.location.pathname.startsWith("/listen")) {
+  if (
+    useAppStore.getState().playMode !== "jukebox" ||
+    !window.location.pathname.startsWith("/listen")
+  ) {
     return;
   }
   const url = new URL(window.location.href);

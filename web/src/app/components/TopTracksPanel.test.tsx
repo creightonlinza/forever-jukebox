@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ADMIN_KEY_STORAGE_KEY } from "../admin";
 import { dismissTrackReport, fetchReportedTracks } from "../api";
@@ -136,6 +136,36 @@ describe("TopTracksPanel", () => {
     );
   });
 
+  it("carries a favorite's saved tuning on its top list row", async () => {
+    const id = "a3f3c0dc73c6476c9db95c227f9206f2";
+    act(() => {
+      useAppStore.setState({
+        favorites: [
+          {
+            uniqueSongId: id,
+            title: "Song",
+            artist: "Artist",
+            duration: null,
+            sourceType: "youtube",
+            tuningParams: "jb=1",
+          },
+        ],
+      });
+    });
+    render(<TopTracksPanel />);
+    await waitFor(() => expect(document.querySelector("#top-songs a")).not.toBeNull());
+    const list = within(document.querySelector<HTMLElement>("#top-songs")!);
+    const link = list.getByRole("link", { hidden: true });
+    expect(link.querySelector(".favorite-tune-icon")).not.toBeNull();
+    expect(link.getAttribute("href")).toBe(`/listen/${id}?jb=1`);
+
+    const tuned = expect.objectContaining({ id, tuningParams: "jb=1" });
+    await userEvent.click(link);
+    expect(h.selectTrack).toHaveBeenCalledWith(id, tuned);
+    await userEvent.click(list.getByLabelText("Add Song to playlist"));
+    expect(h.addToPlaylist).toHaveBeenCalledWith(tuned, "top");
+  });
+
   it("adds rows to the playlist", async () => {
     render(<TopTracksPanel />);
     await screen.findByText("Song — Artist");
@@ -224,6 +254,7 @@ describe("TopTracksPanel", () => {
             duration: null,
             sourceType: "youtube",
             tuningParams: "jb=1",
+            playMode: "autocanonizer",
           },
         ],
       });

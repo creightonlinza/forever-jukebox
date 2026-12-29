@@ -26,8 +26,8 @@ export function isFavoriteTuningDrifted(input: {
   if (favoritePlayMode !== input.livePlayMode) {
     return true;
   }
-  // Outside jukebox mode no tuning applies, so the mode is the whole
-  // comparison and any tuning the favorite carries is left untouched.
+  // The other modes carry the track's tuning without applying it, so only the
+  // mode is compared there.
   if (input.livePlayMode !== "jukebox") {
     return false;
   }

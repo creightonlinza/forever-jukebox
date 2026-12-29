@@ -2,11 +2,7 @@ import type { AppContext } from "../context";
 import { getOrCreateSwingBuffer } from "@forever-jukebox/shared/audio/swingBufferCache";
 import { renderSwingBuffer } from "@forever-jukebox/shared/audio/swingRenderer";
 import { useAppStore } from "../store";
-import {
-  resetAudioModeToOff,
-  syncTuningParamsState,
-  writeTuningParamsToUrl,
-} from "../tuning";
+import { commitTuning, resetAudioModeToOff } from "../tuning";
 import { showToast } from "../ui";
 import { updatePlayButton, updateVizVisibility } from "./status-ui";
 import { pausePlayback, startJukeboxPlayback } from "./transport";
@@ -105,8 +101,7 @@ export function prepareSwingMode(context: AppContext) {
         loadingStep: null,
       });
       updateVizVisibility();
-      syncTuningParamsState(context);
-      writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
+      commitTuning(context);
       updatePlayButton();
       showToast(i18n.t("playback.swingFailed"), {
         icon: "error",

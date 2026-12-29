@@ -36,14 +36,18 @@ import { PLAYLIST_MAX_TRACKS } from "./playlist";
 import { getBarProgress } from "./playback/bar-progress";
 import { useAppStore, type AppStoreState } from "./store";
 import { setAnalysisStatus, setLoadingStep, showToast } from "./ui";
+import { handleRouteChange } from "./routing";
 import {
   applyExtrasAndSync,
+  applyModeFromUrl,
   handleEdgeSelect,
   handleKeydown,
   handleKeyup,
   handleWindowBlur,
   initializePlayback,
   resetPlaybackUiForTest,
+  selectPlayMode,
+  setPlayMode,
 } from "./playback-ui";
 import { setWindowUrl } from "./__tests__/test-utils";
 
@@ -236,7 +240,9 @@ function createContext(overrides?: Partial<AppContext>): TestAppContext {
     play: vi.fn(),
     stopJukebox: vi.fn(),
     resetStats: vi.fn(),
-    clearDeletedEdges: vi.fn(),
+    clearDeletedEdges: vi.fn(() => {
+      userAnchorEdgeId = null;
+    }),
     deleteEdge: vi.fn(),
     seekToBeat: vi.fn(),
     setForceBranch: vi.fn(),
@@ -265,6 +271,7 @@ function createContext(overrides?: Partial<AppContext>): TestAppContext {
     stop: vi.fn(),
     seek: vi.fn(),
     setJukeboxAudioMode: vi.fn(),
+    getJukeboxAudioMode: vi.fn(() => "off"),
     setJukeboxAudioModeIntensity: vi.fn(),
     getSourceBuffer: vi.fn(() => null),
     setRenderedJukeboxAudioBuffer: vi.fn(),
@@ -310,6 +317,7 @@ function createContext(overrides?: Partial<AppContext>): TestAppContext {
     reset: vi.fn(),
     update: vi.fn(),
     setUpcomingJump: vi.fn(),
+    setVisible: vi.fn(),
   };
   const cowbellOverlay = {
     enable: vi.fn(),
@@ -1273,6 +1281,87 @@ describe("playback tuning", () => {
     expect(useAppStore.getState().tuningParams).toContain("am=daycore");
   });
 
+  describe("switching play mode", () => {
+    const entry = { id: "job123", sourceType: "youtube" as const, title: "Song", artist: "", duration: null };
+    const response: AnalysisComplete = {
+      status: "complete",
+      id: "job123",
+      result: { beats: [], track: { title: "Song", artist: "Artist" } },
+    };
+
+    function loadInAutocanonizer(tuningParams: string) {
+      const context = createContext();
+      vi.mocked(context.player.getSourceBuffer).mockReturnValue({ duration: 120 } as AudioBuffer);
+      vi.mocked(context.engine.getVisualizationData).mockReturnValue({
+        beats: [{ start: 0, duration: 1 }],
+        edges: [],
+      } as unknown as ReturnType<AppContext["engine"]["getVisualizationData"]>);
+      useAppStore.setState({
+        audioLoaded: true,
+        lastTrackId: "job123",
+        playlist: { tracks: [{ ...entry, tuningParams }], currentIndex: 0 },
+        playMode: "autocanonizer",
+        tuningParams,
+      });
+      applyAnalysisResult(context, response);
+      return context;
+    }
+
+    it("keeps the playlist entry's tuning when a track loads outside jukebox mode", () => {
+      loadInAutocanonizer("am=nightcore");
+
+      expect(useAppStore.getState().playlist.tracks[0].tuningParams).toBe("am=nightcore");
+      expect(window.location.search).toBe("");
+    });
+
+    it("prepares a carried swing mode on the switch to jukebox", () => {
+      loadInAutocanonizer("am=swing");
+      expect(renderSwingBuffer).not.toHaveBeenCalled();
+
+      selectPlayMode("jukebox");
+
+      expect(renderSwingBuffer).toHaveBeenCalledTimes(1);
+      expect(useAppStore.getState().audioModePreparing).toBe(true);
+    });
+
+    it("prepares a carried swing mode when browser history returns to jukebox", async () => {
+      const context = loadInAutocanonizer("am=swing");
+      setWindowUrl("http://localhost/listen");
+
+      applyModeFromUrl();
+      await handleRouteChange(context, {}, "/listen");
+
+      expect(useAppStore.getState().playMode).toBe("jukebox");
+      expect(renderSwingBuffer).toHaveBeenCalledTimes(1);
+    });
+
+    it("prepares a carried instrumental mode on the switch to jukebox", () => {
+      loadInAutocanonizer("jb=1");
+      useAppStore.setState({ jukeboxAudioMode: "instrumental" });
+
+      selectPlayMode("jukebox");
+
+      expect(renderInstrumentalBuffer).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not prepare swing again when the player already has it", () => {
+      const context = loadInAutocanonizer("am=swing");
+      vi.mocked(context.player.getJukeboxAudioMode).mockReturnValue("swing");
+
+      selectPlayMode("jukebox");
+
+      expect(renderSwingBuffer).not.toHaveBeenCalled();
+    });
+
+    it("does not prepare the old track's swing mode when a mode change precedes a load", () => {
+      loadInAutocanonizer("am=swing");
+
+      setPlayMode("jukebox");
+
+      expect(renderSwingBuffer).not.toHaveBeenCalled();
+    });
+  });
+
   it("opens tuning modal on extras tab", () => {
     useAppStore.setState({ tuningModalOpen: false, tuningModalTab: "tuning" });
     const context = createContext();
@@ -1967,6 +2056,14 @@ describe("playback branch shortcuts", () => {
       context.engine.getVisualizationData as ReturnType<typeof vi.fn>
     ).mockReturnValue(nextVizData);
     const { handlers, showToast } = makeHandlers(context);
+    useAppStore.setState({
+      analysisLoaded: true,
+      lastTrackId: "job123",
+      playlist: {
+        tracks: [{ id: "job123", sourceType: "youtube", title: "A", artist: "", duration: null }],
+        currentIndex: 0,
+      },
+    });
     const setEvent = keyEvent("A");
 
     handlers.handleKeydown(setEvent);
@@ -1976,9 +2073,9 @@ describe("playback branch shortcuts", () => {
     expect(context.jukebox.setData).toHaveBeenCalledWith(nextVizData);
     expect(context.jukebox.setSelectedEdgeActive).toHaveBeenCalledWith(edge);
     expect(showToast).toHaveBeenCalledWith("Anchor branch set");
-    // The folded writeTuningParamsToUrl runs for real; assert the serialized
-    // anchor it persists to the store (and thus the URL).
+    // commitTuning runs for real: the store, the URL and the playlist entry hold the anchor.
     expect(useAppStore.getState().tuningParams).toBe("ab=7");
+    expect(useAppStore.getState().playlist.tracks[0].tuningParams).toBe("ab=7");
     expect(window.location.search).toBe("?ab=7");
 
     const resetEvent = keyEvent("a");

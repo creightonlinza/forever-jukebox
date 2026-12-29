@@ -34,8 +34,7 @@ const resetAudioModeToOff = vi.fn(() => {
 });
 vi.mock("../tuning", () => ({
   resetAudioModeToOff: () => resetAudioModeToOff(),
-  syncTuningParamsState: vi.fn(() => null),
-  writeTuningParamsToUrl: vi.fn(),
+  commitTuning: vi.fn(),
 }));
 const showToast = vi.fn();
 vi.mock("../ui", () => ({

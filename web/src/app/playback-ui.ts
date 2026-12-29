@@ -21,6 +21,7 @@ import {
   cancelWubMachineRender,
   maybePrepareWubMachine,
   openExtras,
+  prepareCarriedAudioMode,
   startAutocanonizerPlayback,
   startJukeboxFromBeat,
   startWubMachinePlayback,
@@ -34,13 +35,13 @@ import {
 } from "./playback";
 import {
   advancePlaylistOnAutocanonizerEnded,
+  getAppContext,
   getAttachedAppContext,
 } from "./runtime";
 import { getCurrentJobId, useAppStore } from "./store";
 import {
+  commitTuning,
   getTuningParamsFromEngine,
-  serializeParams,
-  writeTuningParamsToUrl,
 } from "./tuning";
 import { setAnalysisStatus, showToast } from "./ui";
 import { isEditableTarget } from "@forever-jukebox/shared/ui/editableTarget";
@@ -163,7 +164,7 @@ export function deleteSelectedBranch(): void {
     jukebox.resizeActive();
     syncDeletedEdgeState(context);
     updateTrackInfo(context);
-    writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
+    commitTuning(context);
     clearSelectedEdge(jukebox);
     showToast(
       resetsAnchor ? i18n.t("playback.anchorReset") : i18n.t("playback.branchDeleted"),
@@ -404,10 +405,7 @@ export function setWubMachineLoop(checked: boolean): void {
     } else {
       jukebox.setSelectedEdgeActive(edge);
     }
-    const tuningParams = getTuningParamsFromEngine(context);
-    const result = serializeParams(tuningParams);
-    useAppStore.setState({ tuningParams: result.length > 0 ? result : null });
-    writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
+    commitTuning(context);
     showToast(
       nextAnchor ? i18n.t("playback.anchorSet") : i18n.t("playback.anchorReset"),
     );
@@ -697,6 +695,12 @@ export function setActiveVisualization(index: number): void {
 
 export function applyModeFromUrl(): void {
     setPlayMode(getPlayModeFromUrl());
+  }
+
+// The mode selector keeps the loaded track, so no load prepares its audio mode.
+export function selectPlayMode(mode: PlayMode): void {
+    setPlayMode(mode);
+    prepareCarriedAudioMode(getAppContext());
   }
 
 export function setPlayMode(mode: PlayMode): void {

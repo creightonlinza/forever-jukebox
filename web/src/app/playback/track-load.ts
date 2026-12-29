@@ -30,6 +30,7 @@ import {
 import { ANALYSIS_POLL_INTERVAL_MS } from "../constants";
 import { getDeleteToken } from "../delete-tokens";
 import { formatErrorForDisplay } from "../errorDisplay";
+import { favoriteTuningParams } from "../favorites";
 import i18n from "../i18n";
 import { isLikelyJobId } from "../identity";
 import { TRACK_STEP, analysisStep, jobLoadingStep } from "../job-progress";
@@ -330,9 +331,7 @@ export function applyAnalysisResult(
   syncActivePlaylistTrackFromLoaded();
   savePlaylist(useAppStore.getState().playlist);
   onAnalysisLoaded?.(response);
-  if (useAppStore.getState().playMode === "jukebox") {
-    writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
-  }
+  writeTuningParamsToUrl(useAppStore.getState().tuningParams, true);
   const jobId = response.id || useAppStore.getState().lastJobId;
   if (jobId) {
     recordPlayOnce(jobId).catch((err) => {
@@ -481,23 +480,18 @@ function adoptQueuedPlaylistJob(
   const existing = playlist.tracks.find(
     (candidate) => playlistTrackKey(candidate) === playlistTrackKey(adopted),
   );
+  const tuningParams = existing
+    ? (existing.tuningParams ?? null)
+    : favoriteTuningParams(useAppStore.getState().favorites, response);
   useAppStore.setState({
-    playlist: replaceActivePlaylistTrack(
-      playlist,
-      existing
-        ? { ...adopted, tuningParams: existing.tuningParams, playMode: existing.playMode }
-        : adopted,
-    ),
+    playlist: replaceActivePlaylistTrack(playlist, {
+      ...adopted,
+      tuningParams,
+      playMode: (existing ?? adopted).playMode,
+    }),
+    // The job URL and the analysis read this tuning, which is then synced back into the entry.
+    tuningParams,
   });
-  // The analysis applies the stored tuning, and the loaded track's tuning is synced back into the entry.
-  if (
-    existing &&
-    (existing.playMode ?? "jukebox") === "jukebox" &&
-    useAppStore.getState().playMode === "jukebox"
-  ) {
-    useAppStore.setState({ tuningParams: existing.tuningParams ?? null });
-    writeTuningParamsToUrl(existing.tuningParams ?? null, true);
-  }
   savePlaylist(useAppStore.getState().playlist);
   deps.onPlaylistChange?.();
 }
@@ -916,7 +910,6 @@ function syncActivePlaylistTrackFromLoaded() {
     trackTitle,
     trackArtist,
     trackDurationSec,
-    playMode,
     tuningParams,
   } = useAppStore.getState();
   useAppStore.setState({
@@ -929,9 +922,23 @@ function syncActivePlaylistTrackFromLoaded() {
       title: trackTitle || track.title || i18n.t("common.untitled"),
       artist: trackArtist || track.artist || "",
       duration: trackDurationSec,
-      tuningParams: playMode === "jukebox" ? tuningParams : null,
+      tuningParams,
     }),
   });
+}
+
+// Swing and Instrumental reach the player only after a jukebox render, so a switch
+// to jukebox on the loaded track starts it.
+export function prepareCarriedAudioMode(context: AppContext) {
+  const { audioModePreparing, jukeboxAudioMode } = useAppStore.getState();
+  if (
+    audioModePreparing ||
+    context.player.getJukeboxAudioMode() === jukeboxAudioMode
+  ) {
+    return;
+  }
+  maybePrepareSwingMode(context);
+  maybePrepareInstrumentalMode(context);
 }
 
 export function cancelPoll() {

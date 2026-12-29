@@ -6,6 +6,7 @@ import type { AnchorParam } from "@forever-jukebox/shared";
 import {
   applyTuningParamsToEngine,
   canonicalizeTuningParams,
+  commitTuning,
   getAnchorParam,
   getDeletedEdgeIds,
   getTuningParamsFromEngine,
@@ -219,7 +220,7 @@ describe("tuning params", () => {
     );
   });
 
-  it("records audio mode without arming the player outside jukebox mode", () => {
+  it("arms the player outside jukebox mode so a mode switch plays the audio mode", () => {
     useAppStore.setState({ playMode: "autocanonizer" });
     const context = createContext();
     const params = new URLSearchParams("am=nightcore&ai=130");
@@ -227,10 +228,13 @@ describe("tuning params", () => {
     expect(applied).toBe(true);
     expect(useAppStore.getState().jukeboxAudioMode).toBe("nightcore");
     expect(useAppStore.getState().audioIntensity).toBe(130);
-    expect(context.player.setJukeboxAudioMode).not.toHaveBeenCalled();
+    expect(context.player.setJukeboxAudioMode).toHaveBeenCalledWith(
+      "nightcore",
+      130,
+    );
   });
 
-  it("does not enable the cowbell overlay outside jukebox mode", () => {
+  it("enables the cowbell overlay outside jukebox mode", () => {
     useAppStore.setState({ playMode: "autocanonizer" });
     const context = createContext();
     const applied = applyTuningParamsToEngine(
@@ -238,9 +242,7 @@ describe("tuning params", () => {
       new URLSearchParams("am=cowbell"),
     );
     expect(applied).toBe(true);
-    expect(context.cowbellOverlay.enable).not.toHaveBeenCalled();
-    expect(context.cowbellOverlay.disable).toHaveBeenCalledTimes(1);
-    expect(context.player.setJukeboxAudioMode).not.toHaveBeenCalled();
+    expect(context.cowbellOverlay.enable).toHaveBeenCalledTimes(1);
   });
 
   it("applies audio intensity with a supported mode", () => {
@@ -373,6 +375,40 @@ describe("tuning params", () => {
     expect(useAppStore.getState().tuningParams).toBe("jb=1");
   });
 
+  describe("committing an edit", () => {
+    const entry = { id: "job-a", sourceType: "youtube" as const, title: "A", artist: "", duration: null };
+    const next = { ...entry, id: "job-b", tuningParams: "thresh=50" };
+
+    it.each([[true, "jb=1"], [false, undefined]])("saves it to the loaded entry (jb: %s)", (justBackwards, saved) => {
+      const setItem = vi.fn();
+      vi.stubGlobal("localStorage", { setItem });
+      useAppStore.setState({
+        analysisLoaded: true,
+        lastTrackId: next.id,
+        playlist: { tracks: [entry, next], currentIndex: 1 },
+      });
+
+      commitTuning(createContext({ justBackwards }));
+
+      const { tracks } = useAppStore.getState().playlist;
+      expect(tracks.map((track) => track.tuningParams)).toEqual([undefined, saved]);
+      expect(JSON.parse(setItem.mock.lastCall?.[1]).tracks).toEqual(tracks);
+      vi.unstubAllGlobals();
+    });
+
+    it.each([
+      ["is another track", { analysisLoaded: true, lastTrackId: entry.id }],
+      ["is still loading", { analysisLoaded: false, lastTrackId: next.id }],
+    ])("leaves the active entry unchanged while it %s", (_, state) => {
+      const playlist = { tracks: [entry, next], currentIndex: 1 };
+      useAppStore.setState({ ...state, playlist });
+
+      commitTuning(createContext({ justBackwards: true }));
+
+      expect(useAppStore.getState().playlist).toEqual(playlist);
+    });
+  });
+
   it("writes and clears tuning params in the URL", () => {
     setWindowUrl("http://localhost/listen/abc?foo=bar");
     writeTuningParamsToUrl("jb=1&thresh=20&bp=25,50,10&am=nightcore", true);
@@ -401,10 +437,14 @@ describe("tuning params", () => {
     );
   });
 
-  it("writes tuning only onto a Listen URL", () => {
-    setWindowUrl("http://localhost/search");
+  it.each([
+    ["/search", "jukebox"],
+    ["/listen/abc?mode=autocanonizer", "autocanonizer"],
+  ] as const)("does not write tuning onto %s in %s mode", (path, playMode) => {
+    setWindowUrl(`http://localhost${path}`);
+    useAppStore.setState({ playMode });
     writeTuningParamsToUrl("jb=1", true);
-    expect(window.location.href).toBe("http://localhost/search");
+    expect(window.location.href).toBe(`http://localhost${path}`);
   });
 
   it("ignores malformed bp values", () => {

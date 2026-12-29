@@ -28,7 +28,7 @@ const h = vi.hoisted(() => ({
   fetchTrendingSongs: vi.fn(async () => []),
   fetchRecentSongs: vi.fn(async () => []),
   getCachedAudioBytes: vi.fn(async () => 0),
-  setPlayMode: vi.fn(),
+  selectPlayMode: vi.fn(),
 }));
 
 vi.mock("../runtime", () => ({
@@ -55,7 +55,7 @@ vi.mock("../playback-ui", () => ({
   handleKeydown: vi.fn(),
   handleKeyup: vi.fn(),
   handleWindowBlur: vi.fn(),
-  setPlayMode: h.setPlayMode,
+  selectPlayMode: h.selectPlayMode,
 }));
 
 vi.mock("../api", () => ({
@@ -217,7 +217,7 @@ describe("AppRoot tab lifecycle", () => {
     )!;
     expect(select.value).toBe(useAppStore.getState().playMode);
     await userEvent.selectOptions(select, "autocanonizer");
-    expect(h.setPlayMode).toHaveBeenCalledWith("autocanonizer");
+    expect(h.selectPlayMode).toHaveBeenCalledWith("autocanonizer");
   });
 
   it("locks the header mode select while an audio mode prepares", () => {

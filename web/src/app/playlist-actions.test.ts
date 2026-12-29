@@ -80,9 +80,7 @@ beforeEach(() => {
 });
 
 function createDeps(overrides?: Partial<AppState>) {
-  if (overrides) {
-    useAppStore.setState(overrides);
-  }
+  useAppStore.setState({ analysisLoaded: true, ...overrides });
   const context = {
     defaultConfig: { ...DEFAULT_JUKEBOX_CONFIG },
   } as unknown as AppContext;
@@ -367,56 +365,34 @@ describe("playlist handlers", () => {
     expect(useAppStore.getState().navigationRequest?.to).toBe("/listen");
   });
 
-  it("does not snapshot temporary tuning over a favorite's saved tuning", async () => {
+  it("keeps tuning and mode changes on a favorited entry, not on the favorite", async () => {
+    const saved = { ...track("a"), tuningParams: "jb=1", playMode: "autocanonizer" as const };
+    const favorite = { ...saved, uniqueSongId: "a" };
     createDeps({
       playMode: "jukebox",
       tuningParams: "thresh=50",
-      favorites: [
-        {
-          uniqueSongId: "a",
-          sourceType: "youtube",
-          title: "Track a",
-          artist: "Artist",
-          duration: null,
-          tuningParams: "jb=1",
-        },
-      ],
-      playlist: {
-        tracks: [{ ...track("a"), tuningParams: "jb=1" }, track("b")],
-        currentIndex: 0,
-      },
+      favorites: [favorite],
+      playlist: { tracks: [saved, track("b")], currentIndex: 0 },
     } as Partial<AppState>);
 
     await loadPlaylistIndex(1);
-
-    expect(useAppStore.getState().playlist.tracks[0]?.tuningParams).toBe(
-      "jb=1",
-    );
-
+    expect(useAppStore.getState().playlist.tracks[0].playMode).toBeUndefined();
     await loadPlaylistIndex(0);
 
-    expect(useAppStore.getState().tuningParams).toBe("jb=1");
-    expect(useAppStore.getState().navigationRequest?.to).toBe("/listen?jb=1");
+    expect(useAppStore.getState().tuningParams).toBe("thresh=50");
+    expect(useAppStore.getState().navigationRequest?.to).toBe("/listen?thresh=50");
+    expect(useAppStore.getState().favorites).toEqual([favorite]);
   });
 
-  it("does not snapshot temporary jukebox tuning over an autocanonizer favorite mode", async () => {
+  it("carries per-track tuning through playlist switches outside jukebox mode", async () => {
+    const autocanonizer = { playMode: "autocanonizer" as const };
     createDeps({
-      playMode: "jukebox",
+      ...autocanonizer,
       tuningParams: "thresh=50",
-      favorites: [
-        {
-          uniqueSongId: "a",
-          sourceType: "youtube",
-          title: "Track a",
-          artist: "Artist",
-          duration: null,
-          playMode: "autocanonizer",
-        },
-      ],
       playlist: {
         tracks: [
-          { ...track("a"), playMode: "autocanonizer" as const },
-          track("b"),
+          { ...track("a"), ...autocanonizer },
+          { ...track("b"), ...autocanonizer, tuningParams: "jb=1" },
         ],
         currentIndex: 0,
       },
@@ -424,10 +400,28 @@ describe("playlist handlers", () => {
 
     await loadPlaylistIndex(1);
 
-    expect(useAppStore.getState().playlist.tracks[0]?.tuningParams).toBeUndefined();
-    expect(useAppStore.getState().playlist.tracks[0]?.playMode).toBe(
-      "autocanonizer",
+    expect(useAppStore.getState().playlist.tracks[0]?.tuningParams).toBe("thresh=50");
+    expect(useAppStore.getState().tuningParams).toBe("jb=1");
+    expect(useAppStore.getState().navigationRequest?.to).toBe(
+      "/listen?mode=autocanonizer",
     );
+  });
+
+  it("adds the current track with its tuning outside jukebox mode", () => {
+    createDeps({
+      lastTrackId: "current",
+      lastSourceProvider: "youtube",
+      playMode: "wubmachine",
+      tuningParams: "jb=1",
+    } as Partial<AppState>);
+
+    addToPlaylist(track("next"), "top");
+
+    expect(useAppStore.getState().playlist.tracks[0]).toMatchObject({
+      id: "current",
+      playMode: "wubmachine",
+      tuningParams: "jb=1",
+    });
   });
 
   it("rolls back playlist activation when a playlist item load fails", async () => {
@@ -507,7 +501,10 @@ describe("playlist handlers", () => {
     expect(useAppStore.getState().playlist.currentIndex).toBe(0);
   });
 
-  it("keeps the stored tuning and mode of an entry whose load failed", async () => {
+  it.each([
+    ["failed", null],
+    ["is still running", { task: "track", activeId: "fetching", progress: null }],
+  ])("keeps the stored tuning and mode of an entry whose load %s", async (_, loadingStep) => {
     const tuned = { ...track("a"), tuningParams: "jb=1", playMode: "autocanonizer" as const };
     createDeps({
       playlist: { tracks: [tuned, track("b")], currentIndex: 0 },
@@ -515,7 +512,7 @@ describe("playlist handlers", () => {
       playMode: "jukebox",
       audioLoaded: false,
       analysisLoaded: false,
-      loadingStep: null,
+      loadingStep,
     } as Partial<AppState>);
     selectPlaylistIndex(1);
     await vi.waitFor(() => expect(loadTrackById).toHaveBeenCalledTimes(1));

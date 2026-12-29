@@ -53,6 +53,7 @@ export {
   loadTrackById,
   loadTrackByJobId,
   pollAnalysis,
+  prepareCarriedAudioMode,
   resetForNewTrack,
   tryLoadCachedAudio,
   type PlaybackDeps,
