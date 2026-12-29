@@ -5,7 +5,6 @@ import { useAppStore } from "../store";
 vi.mock("../cache", () => ({
   readCachedTrack: vi.fn(),
   updateCachedTrack: vi.fn(),
-  moveCachedTrack: vi.fn(),
   touchCachedTrack: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("./status-ui", () => ({
@@ -53,7 +52,7 @@ import { maybePrepareInstrumentalMode } from "./instrumental";
 import { maybePrepareSwingMode } from "./swing";
 import { updateTrackInfo, updateVizVisibility } from "./status-ui";
 import {
-  loadTrackById,
+  loadQueuedTrack,
   loadTrackByJobId,
   tryLoadCachedAudio,
   type PlaybackDeps,
@@ -236,10 +235,7 @@ describe("playlist entries queued from search", () => {
       source_provider: "youtube",
     } as never);
 
-    const loaded = await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
-      playlistLoad: true,
-      selectedTrack: queued,
-    });
+    const loaded = await loadQueuedTrack(deepStub(), deepStub() as PlaybackDeps, queued);
 
     expect(loaded).toBe(true);
     expect(fetchJobBySource).toHaveBeenCalledWith("youtube", "yt-new");
@@ -259,10 +255,7 @@ describe("playlist entries queued from search", () => {
   it("uses the existing job without creating one", async () => {
     vi.mocked(fetchJobBySource).mockResolvedValue({ id: jobId, status: "downloading" } as never);
 
-    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
-      playlistLoad: true,
-      selectedTrack: queued,
-    });
+    await loadQueuedTrack(deepStub(), deepStub() as PlaybackDeps, queued);
 
     expect(startYoutubeAnalysis).not.toHaveBeenCalled();
   });
@@ -275,10 +268,7 @@ describe("playlist entries queued from search", () => {
       return { id: jobId, status: "downloading", source_provider: "youtube" } as never;
     });
 
-    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
-      playlistLoad: true,
-      selectedTrack: queued,
-    });
+    await loadQueuedTrack(deepStub(), deepStub() as PlaybackDeps, queued);
 
     expect(navigateToTrackWithState).not.toHaveBeenCalled();
     expect(useAppStore.getState().lastJobId).toBe(jobId);
@@ -292,10 +282,7 @@ describe("playlist entries queued from search", () => {
       ],
     });
 
-    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
-      playlistLoad: true,
-      selectedTrack: queued,
-    });
+    await loadQueuedTrack(deepStub(), deepStub() as PlaybackDeps, queued);
 
     const { playlist, tuningParams } = useAppStore.getState();
     expect(tuningParams).toBe("jb=1");
@@ -309,28 +296,12 @@ describe("playlist entries queued from search", () => {
       source_provider: "youtube",
     } as never);
 
-    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
-      playlistLoad: true,
-      selectedTrack: queued,
-    });
+    await loadQueuedTrack(deepStub(), deepStub() as PlaybackDeps, queued);
 
     expect(startYoutubeAnalysis).not.toHaveBeenCalled();
     const { playlist } = useAppStore.getState();
     expect(playlist.tracks[1].id).toBe(jobId);
     expect(playlist.tracks[1].queued).toBeUndefined();
-  });
-
-  it("does not create a job for a youtube entry that was not queued from search", async () => {
-    const { queued: _queued, ...placeholder } = queued;
-    useAppStore.setState({ playlist: { tracks: [other, placeholder], currentIndex: 1 } });
-
-    const loaded = await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
-      playlistLoad: true,
-      selectedTrack: placeholder,
-    });
-
-    expect(loaded).toBe(false);
-    expect(startYoutubeAnalysis).not.toHaveBeenCalled();
   });
 
   it("keeps the entry queued when its job already failed", async () => {
@@ -340,29 +311,16 @@ describe("playlist entries queued from search", () => {
       error: "Video unavailable",
     } as never);
 
-    const loaded = await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
-      playlistLoad: true,
-      selectedTrack: queued,
-    });
+    const loaded = await loadQueuedTrack(deepStub(), deepStub() as PlaybackDeps, queued);
 
     expect(loaded).toBe(false);
     expect(useAppStore.getState().playlist.tracks[1]).toEqual(queued);
   });
 
-  it("does not create a job outside a playlist load", async () => {
-    const loaded = await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new");
-
-    expect(loaded).toBe(false);
-    expect(startYoutubeAnalysis).not.toHaveBeenCalled();
-  });
-
   it("fails the load and keeps the entry when the job cannot be created", async () => {
     vi.mocked(startYoutubeAnalysis).mockRejectedValue(new Error("YouTube is unavailable"));
 
-    const loaded = await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
-      playlistLoad: true,
-      selectedTrack: queued,
-    });
+    const loaded = await loadQueuedTrack(deepStub(), deepStub() as PlaybackDeps, queued);
 
     expect(loaded).toBe(false);
     expect(useAppStore.getState().playlist.tracks[1].id).toBe("yt-new");
@@ -379,10 +337,7 @@ describe("playlist entries queued from search", () => {
     });
     vi.mocked(startYoutubeAnalysis).mockResolvedValue({ id: jobId, status: "downloading" } as never);
 
-    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
-      playlistLoad: true,
-      selectedTrack: queued,
-    });
+    await loadQueuedTrack(deepStub(), deepStub() as PlaybackDeps, queued);
 
     const { playlist } = useAppStore.getState();
     expect(playlist.tracks.map((track) => track.id)).toEqual([jobId]);
@@ -398,15 +353,11 @@ describe("playlist entries queued from search", () => {
     });
     vi.mocked(startYoutubeAnalysis).mockResolvedValue({ id: jobId, status: "downloading" } as never);
 
-    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-new", {
-      playlistLoad: true,
-      selectedTrack: queued,
-    });
+    await loadQueuedTrack(deepStub(), deepStub() as PlaybackDeps, queued);
 
     expect(useAppStore.getState().playlist.tracks[0].tuningParams).toBe("jb=1");
     expect(useAppStore.getState().tuningParams).toBe("jb=1");
   });
-
 });
 
 describe("replacing the active playlist entry", () => {
@@ -428,14 +379,6 @@ describe("replacing the active playlist entry", () => {
 
     expect(useAppStore.getState().playlist.tracks.map((track) => track.id)).toEqual([jobId, "job-b"]);
     expect(showToast).toHaveBeenCalledWith("Replaced Song A in playlist", { icon: "swap_horiz" });
-  });
-
-  it("stays quiet when the playing song loads by its source id", async () => {
-    useAppStore.setState({ playlist: { tracks: [a, b], currentIndex: 0 }, lastSourceId: "yt-a" });
-
-    await loadTrackById(deepStub(), deepStub() as PlaybackDeps, "yt-a");
-
-    expect(showToast).not.toHaveBeenCalled();
   });
 
   it("stays quiet for a single-track playlist", async () => {

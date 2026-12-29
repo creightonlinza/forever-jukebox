@@ -365,46 +365,17 @@ describe("cache", () => {
     expect(await getCachedAudioBytes()).toBe(0);
   });
 
-  it("moves cached audio to a new id without evicting", async () => {
-    const {
-      getCachedAudioBytes,
-      moveCachedTrack,
-      readCachedTrack,
-      updateCachedTrack,
-    } = await import("./cache");
-    await updateCachedTrack("other", { audio: new ArrayBuffer(300 * mb) });
-    await updateCachedTrack("from", { audio: new ArrayBuffer(200 * mb) });
-
-    expect(await moveCachedTrack("from", "to")).toBe(true);
-    expect(await readCachedTrack("from")).toBeNull();
-    const moved = await readCachedTrack("to");
-    expect(moved?.audio?.byteLength).toBe(200 * mb);
-    expect(moved?.jobId).toBe("to");
-    expect((await readCachedTrack("other"))?.audio).toBeDefined();
-    expect(await getCachedAudioBytes()).toBe(500 * mb);
-    expect(await moveCachedTrack("missing", "to")).toBe(false);
-  });
-
-  it("moves rendered copies with a moved track and drops them with a deleted one", async () => {
-    const stored = new Set(["/rendered-track/swing/from"]);
+  it("drops rendered copies with a deleted track", async () => {
+    const stored = new Set(["/rendered-track/swing/abc"]);
     vi.stubGlobal("caches", {
       open: async () => ({
-        match: async (url: string) =>
-          stored.has(url) ? new Response(null) : undefined,
-        put: async (url: string) => {
-          stored.add(url);
-        },
         delete: async (url: string) => stored.delete(url),
       }),
     });
     try {
-      const { deleteCachedTrack, moveCachedTrack, updateCachedTrack } =
-        await import("./cache");
-      await updateCachedTrack("from", { audio: new ArrayBuffer(8) });
-      await moveCachedTrack("from", "to");
-      await moveCachedTrack("missing", "elsewhere");
-      expect([...stored]).toEqual(["/rendered-track/swing/to"]);
-      await deleteCachedTrack("to");
+      const { deleteCachedTrack, updateCachedTrack } = await import("./cache");
+      await updateCachedTrack("abc", { audio: new ArrayBuffer(8) });
+      await deleteCachedTrack("abc");
       expect(stored.size).toBe(0);
     } finally {
       vi.unstubAllGlobals();

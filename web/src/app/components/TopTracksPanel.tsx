@@ -35,9 +35,8 @@ import {
   type TopSongsListState,
   type TopSongsListTabId,
 } from "../store";
-import { isLikelyJobId } from "../identity";
 import { pathForTrack, urlForTrack } from "../tabs";
-import { showToast } from "../ui";
+import { isModifiedClick, showToast } from "../ui";
 import {
   createSyncCode,
   enterSyncCode,
@@ -189,7 +188,7 @@ function SongList({
           title,
           artist,
           duration: null,
-          tuningParams: favoriteTuningParams(favorites, item),
+          tuningParams: favoriteTuningParams(favorites, listenId),
         };
         return (
           <li key={key} className="top-list-item">
@@ -201,6 +200,9 @@ function SongList({
               data-track-title={title}
               data-track-artist={artist}
               onClick={(event) => {
+                if (isModifiedClick(event)) {
+                  return;
+                }
                 event.preventDefault();
                 trackEvent("select_track", {
                   ui_source: tabId,
@@ -331,6 +333,9 @@ function ReportedList({
               href={`/listen/${encodeURIComponent(item.id)}`}
               data-track-id={item.id}
               onClick={(event) => {
+                if (isModifiedClick(event)) {
+                  return;
+                }
                 event.preventDefault();
                 trackEvent("select_track", {
                   ui_source: "reported",
@@ -456,6 +461,10 @@ function FavoritesList({ query }: { query: string }) {
           const handleRowKeydown = (
             event: KeyboardEvent<HTMLTableRowElement>,
           ) => {
+            // The link and remove button handle their own keys.
+            if ((event.target as HTMLElement).closest("a, button")) {
+              return;
+            }
             if (event.key !== "Enter" && event.key !== " ") {
               return;
             }
@@ -474,20 +483,18 @@ function FavoritesList({ query }: { query: string }) {
             >
               <td className="favorite-title-cell">
                 <a
-                  // Listen links carry job ids only; a source-id favorite loads on click.
-                  href={
-                    isLikelyJobId(item.uniqueSongId)
-                      ? urlForTrack(
-                          item.uniqueSongId,
-                          window.location.href,
-                          item.tuningParams,
-                          item.playMode,
-                        )
-                      : undefined
-                  }
+                  href={urlForTrack(
+                    item.uniqueSongId,
+                    window.location.href,
+                    item.tuningParams,
+                    item.playMode,
+                  )}
                   data-favorite-id={item.uniqueSongId}
                   data-source-type={sourceType}
                   onClick={(event) => {
+                    if (isModifiedClick(event)) {
+                      return;
+                    }
                     event.preventDefault();
                     select(item);
                   }}

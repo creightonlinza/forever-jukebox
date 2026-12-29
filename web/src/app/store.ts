@@ -436,7 +436,6 @@ const createTrackSlice: Slice<
     | "analysisPollInFlight"
     | "lastJobId"
     | "lastTrackId"
-    | "lastSourceId"
     | "lastSourceProvider"
     | "trackTitle"
     | "trackArtist"
@@ -452,7 +451,6 @@ const createTrackSlice: Slice<
   analysisPollInFlight: false,
   lastJobId: null,
   lastTrackId: null,
-  lastSourceId: null,
   lastSourceProvider: null,
   trackTitle: null,
   trackArtist: null,

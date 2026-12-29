@@ -22,7 +22,6 @@ import {
   isAnalysisInProgress,
 } from "../analysisStatus";
 import {
-  moveCachedTrack,
   readCachedTrack,
   touchCachedTrack,
   updateCachedTrack,
@@ -32,7 +31,6 @@ import { getDeleteToken } from "../delete-tokens";
 import { formatErrorForDisplay } from "../errorDisplay";
 import { favoriteTuningParams } from "../favorites";
 import i18n from "../i18n";
-import { isLikelyJobId } from "../identity";
 import { TRACK_STEP, analysisStep, jobLoadingStep } from "../job-progress";
 import {
   activatePlaylistTrack,
@@ -44,7 +42,6 @@ import {
   replaceActivePlaylistTrack,
   replacedPlaylistTrackTitle,
   savePlaylist,
-  type PlaylistSourceType,
   type PlaylistTrack,
 } from "../playlist";
 import { useAppStore } from "../store";
@@ -97,7 +94,7 @@ export type TrackLoadOptions = {
   playlistLoad?: boolean;
   preservePlaylist?: boolean;
   selectedTrack?: PlaylistTrack | null;
-  // Called when a job-id load finds the API has no such job.
+  // Called when the API has no such job.
   onJobMissing?: () => void;
 };
 
@@ -181,7 +178,6 @@ export function resetForNewTrack(
   useAppStore.setState({ audioLoadInFlight: false });
   useAppStore.setState({ lastJobId: null });
   useAppStore.setState({ lastTrackId: null });
-  useAppStore.setState({ lastSourceId: null });
   useAppStore.setState({ lastSourceProvider: null });
   useAppStore.setState({ lastPlayCountedJobId: null });
   updateVizVisibility();
@@ -387,8 +383,10 @@ export async function pollAnalysis(
         setAnalysisStatus(context, GENERIC_LOAD_ERROR_MESSAGE);
         return;
       }
-      const previousTrackId = normalizeTrackIdentityFromResponse(deps, response);
-      await migrateCachedAudioForResponse(context, response, previousTrackId);
+      normalizeTrackIdentityFromResponse(deps, response);
+      if (!useAppStore.getState().audioLoaded) {
+        await tryLoadCachedAudio(context, jobId);
+      }
       if (isStaleLoad(generation)) {
         return;
       }
@@ -450,15 +448,6 @@ export async function pollAnalysis(
   }
 }
 
-// The active entry for this source when it was queued from search and so may have no job yet.
-function queuedPlaylistTrack(source: { provider: string; id: string }): PlaylistTrack | null {
-  const playlist = useAppStore.getState().playlist;
-  const active = isPlaylistActive(playlist) ? playlist.tracks[playlist.currentIndex] : null;
-  return active?.queued && active.id === source.id && source.provider === "youtube"
-    ? active
-    : null;
-}
-
 // Stores the job id in the queued entry that is still active.
 function adoptQueuedPlaylistJob(
   deps: PlaybackDeps,
@@ -482,7 +471,7 @@ function adoptQueuedPlaylistJob(
   );
   const tuningParams = existing
     ? (existing.tuningParams ?? null)
-    : favoriteTuningParams(useAppStore.getState().favorites, response);
+    : favoriteTuningParams(useAppStore.getState().favorites, jobId);
   useAppStore.setState({
     playlist: replaceActivePlaylistTrack(playlist, {
       ...adopted,
@@ -511,8 +500,10 @@ async function continueTrackLoadWithResponse(
     setAnalysisStatus(context, GENERIC_LOAD_ERROR_MESSAGE);
     return false;
   }
-  const previousTrackId = normalizeTrackIdentityFromResponse(deps, response);
-  await migrateCachedAudioForResponse(context, response, previousTrackId);
+  normalizeTrackIdentityFromResponse(deps, response);
+  if (!useAppStore.getState().audioLoaded) {
+    await tryLoadCachedAudio(context, response.id);
+  }
   if (isStaleLoad(generation)) {
     return false;
   }
@@ -557,15 +548,11 @@ function normalizeTrackIdentityFromResponse(
   response: AnalysisResponse,
 ) {
   if (!response.id) {
-    return null;
+    return;
   }
   const previousTrackId = useAppStore.getState().lastTrackId;
   useAppStore.setState({ lastJobId: response.id });
   useAppStore.setState({ lastTrackId: response.id });
-  useAppStore.setState({
-    lastSourceId:
-      typeof response.source_id === "string" ? response.source_id : null,
-  });
   if (typeof response.source_provider === "string") {
     useAppStore.setState({ lastSourceProvider: response.source_provider });
   }
@@ -577,101 +564,49 @@ function normalizeTrackIdentityFromResponse(
       navigateToTrackWithState(response.id, { replace: true, tuningParams, playMode });
     }
   }
-  return previousTrackId;
 }
 
-async function migrateCachedAudioForResponse(
-  context: AppContext,
-  response: AnalysisResponse,
-  previousTrackId: string | null,
-) {
-  if (!response.id || useAppStore.getState().audioLoaded) {
-    return;
-  }
-  if (await tryLoadCachedAudio(context, response.id)) {
-    return;
-  }
-  const previousKeys = new Set<string>();
-  if (previousTrackId && previousTrackId !== response.id) {
-    previousKeys.add(previousTrackId);
-  }
-  if (
-    (response.source_provider === "youtube" || !response.source_provider) &&
-    typeof response.source_id === "string" &&
-    response.source_id !== response.id
-  ) {
-    previousKeys.add(response.source_id);
-  }
-  for (const previousKey of previousKeys) {
-    try {
-      if (!(await moveCachedTrack(previousKey, response.id))) {
-        continue;
-      }
-      await tryLoadCachedAudio(context, response.id);
-      return;
-    } catch (err) {
-      console.warn(`Cache migration failed: ${String(err)}`);
-    }
-  }
-}
+// A track queued from search has no job id until its job is found or created.
+type LoadSource = { type: "job"; id: string } | { type: "queued"; track: PlaylistTrack };
 
 async function loadTrack(
   context: AppContext,
   deps: PlaybackDeps,
-  source:
-    | { type: "source"; id: string; provider: string; trackId: string }
-    | { type: "job"; id: string },
+  source: LoadSource,
   options?: TrackLoadOptions,
 ): Promise<boolean> {
-  const shouldClear = !options?.preserveUrlTuning;
-  handlePlaylistForNormalTrackLoad(deps, source, options);
-  resetForNewTrack(context, { clearTuning: shouldClear });
+  const queuedTrack = source.type === "queued" ? source.track : null;
+  const trackId = source.type === "queued" ? source.track.id : source.id;
+  resetForNewTrack(context, { clearTuning: !options?.preserveUrlTuning });
   useAppStore.getState().setActiveTab("play");
   // With a job id the track is assumed analyzed until the server says otherwise; without one, the load is pending.
-  if (source.type === "job") {
-    setLoadingStep(context, TRACK_STEP);
-  } else {
-    setLoadingStep(context, PENDING_STEP);
-  }
-  if (source.type === "source") {
-    useAppStore.setState({ lastSourceProvider: source.provider });
-    useAppStore.setState({ lastSourceId: source.id });
-    useAppStore.setState({ lastTrackId: source.trackId });
-    deps.onTrackChange?.(source.trackId);
-  } else {
-    useAppStore.setState({ lastJobId: source.id });
-    useAppStore.setState({ lastTrackId: source.id });
-    useAppStore.setState({ lastSourceId: null });
-    useAppStore.setState({ lastSourceProvider: options?.selectedTrack?.sourceType ?? null });
-    deps.onTrackChange?.(source.id);
-  }
+  setLoadingStep(context, queuedTrack ? PENDING_STEP : TRACK_STEP);
+  useAppStore.setState({
+    lastJobId: queuedTrack ? null : trackId,
+    lastTrackId: trackId,
+    lastSourceProvider: options?.selectedTrack?.sourceType ?? null,
+  });
+  deps.onTrackChange?.(trackId);
   const generation = getLoadGeneration();
-  const cacheKey =
-    source.type === "source" && source.provider !== "youtube"
-      ? `${source.provider}:${source.id}`
-      : source.id;
-  await tryLoadCachedAudio(context, cacheKey);
-  if (isStaleLoad(generation)) {
-    return false;
+  if (!queuedTrack) {
+    await tryLoadCachedAudio(context, trackId);
+    if (isStaleLoad(generation)) {
+      return false;
+    }
   }
   try {
-    let response =
-      source.type === "source"
-        ? await fetchJobBySource(source.provider, source.id)
-        : await fetchAnalysis(source.id);
+    let response = queuedTrack
+      ? await fetchJobBySource("youtube", trackId)
+      : await fetchAnalysis(trackId);
     // A newer load superseded this one while its initial request was in
     // flight; its response must not rewrite identity, URL, or status.
     if (isStaleLoad(generation)) {
       return false;
     }
-    if (source.type === "job" && response === null) {
-      options?.onJobMissing?.();
-    }
-    const queuedTrack = source.type === "source" ? queuedPlaylistTrack(source) : null;
     if (queuedTrack) {
-      // A queued entry has no job until it is played: create it with the entry's Spotify title/artist.
+      // Create the job with the entry's Spotify title/artist.
       response ??= await startYoutubeAnalysis({
-        youtube_id: source.id,
+        youtube_id: trackId,
         title: queuedTrack.title,
         artist: queuedTrack.artist,
       });
@@ -682,15 +617,19 @@ async function loadTrack(
       if (!isAnalysisFailed(response)) {
         adoptQueuedPlaylistJob(deps, queuedTrack, response);
       }
-    }
-    if (source.type === "job" && isAnalysisFailed(response)) {
-      response = await retryJob(source.id);
-      if (isStaleLoad(generation)) {
-        return false;
+      if (isAnalysisComplete(response)) {
+        setLoadingStep(context, TRACK_STEP);
       }
-    }
-    if (source.type === "source" && isAnalysisComplete(response)) {
-      setLoadingStep(context, TRACK_STEP);
+    } else {
+      if (response === null) {
+        options?.onJobMissing?.();
+      }
+      if (isAnalysisFailed(response)) {
+        response = await retryJob(trackId);
+        if (isStaleLoad(generation)) {
+          return false;
+        }
+      }
     }
     return await continueTrackLoadWithResponse(context, deps, response);
   } catch (err) {
@@ -704,89 +643,46 @@ async function loadTrack(
   }
 }
 
-export async function loadTrackById(
-  context: AppContext,
-  deps: PlaybackDeps,
-  trackId: string,
-  options?: TrackLoadOptions,
-) {
-  const parsed = parseTrackId(trackId);
-  if (parsed.type === "job") {
-    return await loadTrack(context, deps, { type: "job", id: parsed.jobId }, options);
-  }
-  return await loadTrack(
-    context,
-    deps,
-    {
-      type: "source",
-      id: parsed.sourceId,
-      provider: parsed.provider,
-      trackId: parsed.trackId,
-    },
-    options,
-  );
-}
-
 export async function loadTrackByJobId(
   context: AppContext,
   deps: PlaybackDeps,
   jobId: string,
   options?: TrackLoadOptions,
 ) {
+  handlePlaylistForNormalTrackLoad(deps, jobId, options);
   return await loadTrack(context, deps, { type: "job", id: jobId }, options);
 }
 
-function parseTrackId(trackId: string):
-  | { type: "job"; jobId: string }
-  | { type: "source"; provider: string; sourceId: string; trackId: string } {
-  if (isLikelyJobId(trackId)) {
-    return { type: "job", jobId: trackId };
-  }
-  const prefixed = /^([a-z]+):(.+)$/.exec(trackId);
-  if (
-    prefixed &&
-    (prefixed[1] === "youtube" ||
-      prefixed[1] === "soundcloud" ||
-      prefixed[1] === "bandcamp")
-  ) {
-    return {
-      type: "source",
-      provider: prefixed[1],
-      sourceId: prefixed[2],
-      trackId,
-    };
-  }
-  return {
-    type: "source",
-    provider: "youtube",
-    sourceId: trackId,
-    trackId,
-  };
+// Loads the active playlist entry when it was queued from search.
+export async function loadQueuedTrack(
+  context: AppContext,
+  deps: PlaybackDeps,
+  track: PlaylistTrack,
+) {
+  return await loadTrack(context, deps, { type: "queued", track }, {
+    preserveUrlTuning: true,
+    selectedTrack: track,
+  });
 }
 
 function handlePlaylistForNormalTrackLoad(
   deps: PlaybackDeps,
-  source:
-    | { type: "source"; id: string; provider: string; trackId: string }
-    | { type: "job"; id: string },
+  jobId: string,
   options?: TrackLoadOptions,
 ) {
   if (options?.playlistLoad) {
     return;
   }
   if (options?.preservePlaylist) {
-    reconcilePreservedPlaylistTrack(deps, source);
+    reconcilePreservedPlaylistTrack(deps, jobId);
     return;
   }
   const playlist = useAppStore.getState().playlist ?? emptyPlaylist();
   useAppStore.setState({ playlist: playlist });
   const track =
-    options?.selectedTrack ?? playlistTrackFromLoadSource(source, useAppStore.getState().tuningParams);
+    options?.selectedTrack ?? playlistTrackFromJobId(jobId, useAppStore.getState().tuningParams);
   if (isPlaylistActive(playlist)) {
-    // A source id of the playing song (a favorite) is not a replacement.
-    if (track.id !== useAppStore.getState().lastSourceId) {
-      showReplacedToast(replacedPlaylistTrackTitle(playlist, track));
-    }
+    showReplacedToast(replacedPlaylistTrackTitle(playlist, track));
     useAppStore.setState({ playlist: replaceActivePlaylistTrack(playlist, track) });
     savePlaylist(useAppStore.getState().playlist);
     deps.onPlaylistChange?.();
@@ -811,21 +707,19 @@ function setSingleTrackPlaylist(deps: PlaybackDeps, track: PlaylistTrack) {
 
 function reconcilePreservedPlaylistTrack(
   deps: PlaybackDeps,
-  source:
-    | { type: "source"; id: string; provider: string; trackId: string }
-    | { type: "job"; id: string },
+  jobId: string,
 ) {
   const playlist = useAppStore.getState().playlist ?? emptyPlaylist();
   useAppStore.setState({ playlist: playlist });
   if (playlist.tracks.length < 2) {
     setSingleTrackPlaylist(
       deps,
-      playlistTrackFromLoadSource(source, useAppStore.getState().tuningParams),
+      playlistTrackFromJobId(jobId, useAppStore.getState().tuningParams),
     );
     return;
   }
-  // Deep links carry job ids, which are unique; their source type is unknown here.
-  const matchingIndex = playlist.tracks.findIndex((track) => track.id === source.id);
+  // Job ids are unique; a deep link does not know its source type.
+  const matchingIndex = playlist.tracks.findIndex((track) => track.id === jobId);
   if (matchingIndex >= 0) {
     if (playlist.currentIndex === matchingIndex) {
       return;
@@ -836,7 +730,7 @@ function reconcilePreservedPlaylistTrack(
   }
 
   const nextTracks = playlist.tracks.slice(0, PLAYLIST_MAX_TRACKS);
-  const nextTrack = playlistTrackFromLoadSource(source, useAppStore.getState().tuningParams);
+  const nextTrack = playlistTrackFromJobId(jobId, useAppStore.getState().tuningParams);
   let nextCurrentIndex = nextTracks.length;
   if (nextTracks.length >= PLAYLIST_MAX_TRACKS) {
     nextCurrentIndex = PLAYLIST_MAX_TRACKS - 1;
@@ -854,44 +748,18 @@ function reconcilePreservedPlaylistTrack(
   deps.onPlaylistChange?.();
 }
 
-function playlistTrackFromLoadSource(
-  source:
-    | { type: "source"; id: string; provider: string; trackId: string }
-    | { type: "job"; id: string },
+function playlistTrackFromJobId(
+  jobId: string,
   tuningParams: string | null,
 ): PlaylistTrack {
-  const identity = playlistTrackIdentityFromLoadSource(source);
   return {
-    ...identity,
+    id: jobId,
+    sourceType: "upload",
     title: i18n.t("common.untitled"),
     artist: "",
     duration: null,
     tuningParams,
   };
-}
-
-function playlistTrackIdentityFromLoadSource(
-  source:
-    | { type: "source"; id: string; provider: string; trackId: string }
-    | { type: "job"; id: string },
-): Pick<PlaylistTrack, "id" | "sourceType"> {
-  if (source.type === "job") {
-    return { id: source.id, sourceType: "upload" };
-  }
-  return {
-    id: source.id,
-    sourceType: playlistSourceTypeFromProvider(source.provider),
-  };
-}
-
-function playlistSourceTypeFromProvider(provider: string): PlaylistSourceType {
-  if (provider === "soundcloud" || provider === "bandcamp") {
-    return provider;
-  }
-  if (provider === "upload") {
-    return "upload";
-  }
-  return "youtube";
 }
 
 function syncActivePlaylistTrackFromLoaded() {
@@ -916,7 +784,7 @@ function syncActivePlaylistTrackFromLoaded() {
     playlist: replaceActivePlaylistTrack(useAppStore.getState().playlist, {
       ...track,
       id: lastTrackId ?? track.id,
-      sourceType: playlistSourceTypeFromProvider(
+      sourceType: normalizePlaylistSourceType(
         lastSourceProvider ?? track.sourceType,
       ),
       title: trackTitle || track.title || i18n.t("common.untitled"),

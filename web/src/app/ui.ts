@@ -39,6 +39,13 @@ export function setLoadingStep(_context: AppContext, loadingStep: LoadingState) 
   useAppStore.setState({ loadingStep });
 }
 
+// Modified clicks (new tab, new window, download) belong to the browser.
+export function isModifiedClick(
+  event: Pick<MouseEvent, "metaKey" | "ctrlKey" | "shiftKey" | "altKey">,
+) {
+  return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
 export function blurMouseActivatedControl(event: Event) {
   const detail =
     "detail" in event && typeof event.detail === "number" ? event.detail : 0;

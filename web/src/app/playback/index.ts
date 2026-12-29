@@ -50,7 +50,7 @@ export {
   cancelPoll,
   delay,
   loadAudioFromJob,
-  loadTrackById,
+  loadQueuedTrack,
   loadTrackByJobId,
   pollAnalysis,
   prepareCarriedAudioMode,

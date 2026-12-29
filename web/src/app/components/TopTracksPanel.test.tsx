@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ADMIN_KEY_STORAGE_KEY } from "../admin";
 import { dismissTrackReport, fetchReportedTracks } from "../api";
@@ -235,6 +235,49 @@ describe("TopTracksPanel", () => {
     expect(api.fetchTopSongs).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves modified clicks on track links to the browser", async () => {
+    localStorage.setItem(ADMIN_KEY_STORAGE_KEY, "secret");
+    act(() => {
+      useAppStore.setState({
+        favorites: [
+          {
+            uniqueSongId: "a3f3c0dc73c6476c9db95c227f9206f2",
+            title: "Saved Song",
+            artist: "",
+            duration: null,
+            sourceType: "youtube" as const,
+          },
+        ],
+      });
+    });
+    render(<TopTracksPanel />);
+    const isIntercepted = (link: HTMLElement, init: MouseEventInit) => {
+      let intercepted = false;
+      // Cancel after React handles the click; jsdom cannot navigate.
+      const onWindowClick = (event: Event) => {
+        intercepted = event.defaultPrevented;
+        event.preventDefault();
+      };
+      window.addEventListener("click", onWindowClick, { once: true });
+      fireEvent.click(link, init);
+      return intercepted;
+    };
+    const top = await screen.findByText("Song — Artist");
+    act(() => useAppStore.setState({ topSongsTab: "reported" }));
+    const reported = await screen.findByText("Bad Song — Artist");
+    act(() => useAppStore.setState({ topSongsTab: "favorites" }));
+    const favorite = screen.getByText("Saved Song");
+    for (const link of [top, reported, favorite]) {
+      expect(link.isConnected).toBe(true);
+      for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+        expect(isIntercepted(link, init)).toBe(false);
+      }
+    }
+    expect(fireEvent.keyDown(favorite, { key: "Enter", ctrlKey: true })).toBe(true);
+    expect(h.selectTrack).not.toHaveBeenCalled();
+    expect(h.selectFavorite).not.toHaveBeenCalled();
+  });
+
   it("renders, filters, sorts and removes favorites", async () => {
     act(() => {
       useAppStore.setState({
@@ -265,11 +308,10 @@ describe("TopTracksPanel", () => {
         (row) => row.querySelector("a")?.textContent?.trim(),
       );
     expect(rows()).toEqual(["Alpha", "Beta tune"]);
-    // Listen links carry job ids only, so a source-id favorite gets no link.
     const links = Array.from(document.querySelectorAll(".favorite-row a"));
     expect(links.map((link) => link.getAttribute("href")?.split("?")[0] ?? null)).toEqual([
       expect.stringMatching(/\/listen\/a3f3c0dc73c6476c9db95c227f9206f2$/),
-      null,
+      expect.stringMatching(/\/listen\/fav2$/),
     ]);
 
     // sort by title desc

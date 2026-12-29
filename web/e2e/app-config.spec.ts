@@ -101,7 +101,7 @@ test.describe("app config: favorites cap", () => {
   test("max_favorites trims an over-cap stored list on load", async ({
     page,
   }) => {
-    await seedFavorites(page, ["seed-a", "seed-b", "seed-c"]);
+    await seedFavorites(page, ["a", "b", "c"].map((digit) => digit.repeat(32)));
     await mockAppConfig(page, { max_favorites: 1 });
     await page.goto("/");
     // applyAppConfig caps the persisted list and re-saves it.
@@ -117,7 +117,7 @@ test.describe("app config: favorites cap", () => {
   });
 
   test("favoriting at capacity surfaces the limit toast", async ({ page }) => {
-    await seedFavorites(page, ["seed-already-full"]);
+    await seedFavorites(page, ["a".repeat(32)]);
     await mockAppConfig(page, { max_favorites: 1 });
     await loadFirstTopTrack(page);
     await page.locator("#favorite-toggle").click();

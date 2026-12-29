@@ -1,7 +1,6 @@
 import type { AppState } from "./context";
 import { trackEvent } from "./analytics";
-import { isLikelyJobId } from "./identity";
-import { loadTrackById, loadTrackByJobId, togglePlayback } from "./playback";
+import { loadQueuedTrack, loadTrackByJobId, togglePlayback } from "./playback";
 import { showReplacedToast } from "./playback/track-load";
 import { setPlayMode } from "./playback-ui";
 import {
@@ -20,7 +19,7 @@ import {
   type PlaylistTrack,
 } from "./playlist";
 import { getAppContext, getPlaybackDeps } from "./runtime";
-import { hasFailedTrackLoad, useAppStore } from "./store";
+import { getCurrentTrackId, hasFailedTrackLoad, useAppStore } from "./store";
 import { syncTuningParamsState } from "./tuning";
 import { showToast } from "./ui";
 import i18n from "./i18n";
@@ -60,7 +59,7 @@ export function resetPlaylistActionsForTest(): void {
 }
 
   function getCurrentPlaylistTrack(): PlaylistTrack | null {
-    const id = getCurrentPlaylistTrackId();
+    const id = getCurrentTrackId();
     if (!id) {
       return null;
     }
@@ -75,25 +74,6 @@ export function resetPlaylistActionsForTest(): void {
       tuningParams,
       playMode: useAppStore.getState().playMode,
     };
-  }
-
-  function getCurrentPlaylistTrackId() {
-    const rawId = useAppStore.getState().lastTrackId ?? useAppStore.getState().lastJobId;
-    if (!rawId) {
-      return null;
-    }
-    const { lastSourceProvider: provider, lastTrackId } =
-      useAppStore.getState();
-    if ((provider === "soundcloud" || provider === "bandcamp") && lastTrackId) {
-      const prefix = `${provider}:`;
-      return lastTrackId.startsWith(prefix)
-        ? lastTrackId.slice(prefix.length)
-        : lastTrackId;
-    }
-    if (provider === "upload") {
-      return useAppStore.getState().lastJobId ?? rawId;
-    }
-    return rawId;
   }
 
   function getCurrentPlaylistSourceType(): PlaylistTrack["sourceType"] {
@@ -216,21 +196,16 @@ export async function loadPlaylistIndex(
     useAppStore.setState({ tuningParams: track.tuningParams ?? null });
     useAppStore
       .getState()
-      .navigateToTabWithState("play", { trackId: isLikelyJobId(track.id) ? track.id : null });
+      .navigateToTabWithState("play", { trackId: track.queued ? null : track.id });
     let loadStarted = false;
     try {
-      const result =
-        track.sourceType === "upload" || isLikelyJobId(track.id)
-          ? await loadTrackByJobId(context, deps, track.id, {
-              preserveUrlTuning: true,
-              playlistLoad: true,
-              selectedTrack: track,
-            })
-          : await loadTrackById(context, deps, getPlaylistLoadId(track), {
-              preserveUrlTuning: true,
-              playlistLoad: true,
-              selectedTrack: track,
-            });
+      const result = track.queued
+        ? await loadQueuedTrack(context, deps, track)
+        : await loadTrackByJobId(context, deps, track.id, {
+            preserveUrlTuning: true,
+            playlistLoad: true,
+            selectedTrack: track,
+          });
       loadStarted = result !== false;
     } catch {
       loadStarted = false;
@@ -324,16 +299,6 @@ export async function loadPlaylistIndex(
       return useAppStore.getState().tuningParams;
     }
     return syncTuningParamsState(context);
-  }
-
-  function getPlaylistLoadId(track: PlaylistTrack) {
-    if (isLikelyJobId(track.id)) {
-      return track.id;
-    }
-    if (track.sourceType === "youtube") {
-      return track.id;
-    }
-    return `${track.sourceType}:${track.id}`;
   }
 
   function removePlaylistIndexInternal(index: number) {

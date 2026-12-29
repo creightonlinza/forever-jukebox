@@ -111,14 +111,9 @@ export async function startYoutubeAnalysisFlow(
   deps.setActiveTab("play");
   deps.setLoadingStep(PENDING_STEP);
   useAppStore.setState({ lastTrackId: youtubeId });
-  useAppStore.setState({ lastSourceId: youtubeId });
   useAppStore.setState({ lastSourceProvider: "youtube" });
   deps.onTrackChange?.(youtubeId);
   deps.navigateToTab("play");
-  await tryLoadCachedAudio(context, youtubeId);
-  if (isStaleLoad(generation)) {
-    return;
-  }
   const payload = { youtube_id: youtubeId, title, artist };
   const response = await startYoutubeAnalysis(payload);
   if (isStaleLoad(generation)) {
@@ -128,7 +123,7 @@ export async function startYoutubeAnalysisFlow(
     throw new Error("Invalid job response");
   }
   const jobId = response.id;
-  const tuningParams = favoriteTuningParams(useAppStore.getState().favorites, response);
+  const tuningParams = favoriteTuningParams(useAppStore.getState().favorites, jobId);
   useAppStore.setState({ tuningParams });
   deps.onNormalTrackSelected?.({
     id: jobId,
@@ -140,10 +135,6 @@ export async function startYoutubeAnalysisFlow(
   });
   useAppStore.setState({ lastTrackId: jobId });
   useAppStore.setState({ lastJobId: jobId });
-  useAppStore.setState({
-    lastSourceId:
-      typeof response.source_id === "string" ? response.source_id : youtubeId,
-  });
   useAppStore.setState({ lastSourceProvider: response.source_provider ?? "youtube" });
   deps.onTrackChange?.(jobId);
   // A user who left Listen stays where they are; returning to Listen shows the job URL.
@@ -221,17 +212,13 @@ export async function tryLoadExistingTrackByName(
     if (typeof response.source_provider === "string") {
       useAppStore.setState({ lastSourceProvider: response.source_provider });
     }
-    useAppStore.setState({
-      lastSourceId:
-        typeof response.source_id === "string" ? response.source_id : null,
-    });
     const sourceType =
       response.source_provider === "soundcloud" ||
       response.source_provider === "bandcamp" ||
       response.source_provider === "upload"
         ? response.source_provider
         : "youtube";
-    const tuningParams = favoriteTuningParams(useAppStore.getState().favorites, response);
+    const tuningParams = favoriteTuningParams(useAppStore.getState().favorites, jobId);
     deps.onNormalTrackSelected?.({
       id: jobId,
       sourceType,
@@ -423,10 +410,7 @@ function addSpotifyMatch(
         title: name,
         artist,
         duration: Number.isFinite(duration) ? duration : null,
-        tuningParams: favoriteTuningParams(useAppStore.getState().favorites, {
-          id: jobId,
-          source_provider: sourceProvider,
-        }),
+        tuningParams: favoriteTuningParams(useAppStore.getState().favorites, jobId),
       },
       "search",
     );

@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "./context";
 import type { PlaybackDeps } from "./playback";
-import { loadTrackById, loadTrackByJobId } from "./playback";
+import { loadTrackByJobId } from "./playback";
 import { getAppContext, getPlaybackDeps } from "./runtime";
 import { useAppStore } from "./store";
 import { selectTrack } from "./track-select";
 import { setWindowUrl } from "./__tests__/test-utils";
 
 vi.mock("./playback", () => ({
-  loadTrackById: vi.fn(),
   loadTrackByJobId: vi.fn(),
 }));
 
@@ -47,7 +46,7 @@ describe("selectTrack", () => {
       to: "/listen/fresh-track",
       replace: undefined,
     });
-    expect(loadTrackById).toHaveBeenCalledWith(
+    expect(loadTrackByJobId).toHaveBeenCalledWith(
       {},
       {},
       "fresh-track",
@@ -55,7 +54,6 @@ describe("selectTrack", () => {
         selectedTrack: expect.objectContaining({ id: "fresh-track" }),
       }),
     );
-    expect(loadTrackByJobId).not.toHaveBeenCalled();
     expect(useAppStore.getState().tuningParams).toBeNull();
   });
 

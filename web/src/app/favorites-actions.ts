@@ -7,7 +7,6 @@ import {
 import {
   addFavorite,
   favoriteToPlaylistTrack,
-  findCurrentFavorite,
   isFavorite,
   maxFavorites,
   removeFavorite,
@@ -20,7 +19,7 @@ import {
 import { trackEvent } from "./analytics";
 import { isFavoriteTuningDrifted } from "./favorite-drift";
 import { isLikelyJobId } from "./identity";
-import { loadTrackById, loadTrackByJobId } from "./playback";
+import { loadTrackByJobId } from "./playback";
 import { setPlayMode } from "./playback-ui";
 import { getAppContext, getPlaybackDeps } from "./runtime";
 import { useAppStore } from "./store";
@@ -133,7 +132,7 @@ export async function createSyncCode(): Promise<string> {
   function normalizeFavoritesFromSync(items: FavoriteTrack[]) {
     const normalized: FavoriteTrack[] = [];
     for (const item of items) {
-      if (!item || typeof item.uniqueSongId !== "string") {
+      if (!isLikelyJobId(item?.uniqueSongId)) {
         continue;
       }
       const title =
@@ -381,12 +380,8 @@ export function updateFavorites(
   }
 
   function getCurrentFavoriteMatch() {
-    return findCurrentFavorite(useAppStore.getState().favorites, {
-      lastTrackId: useAppStore.getState().lastTrackId,
-      lastJobId: useAppStore.getState().lastJobId,
-      lastSourceId: useAppStore.getState().lastSourceId,
-      lastSourceProvider: useAppStore.getState().lastSourceProvider,
-    });
+    const currentId = getCurrentFavoriteId();
+    return useAppStore.getState().favorites.find((item) => item.uniqueSongId === currentId);
   }
 
   function getCurrentFavoriteSourceType(): FavoriteTrack["sourceType"] {
@@ -406,13 +401,12 @@ export function updateFavorites(
   }
 
   // The React play menu derives the star button from the store
-  // (findCurrentFavorite + favoriteToggleBusy).
+  // (favorites + favoriteToggleBusy).
   function setFavoriteToggleLoading(busy: boolean) {
     useAppStore.setState({ favoriteToggleBusy: busy });
   }
 
 export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
-    migrateOlderFavoriteFromResponse(response);
     const provider =
       response.source_provider === "upload" ||
       response.source_provider === "youtube" ||
@@ -430,7 +424,7 @@ export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
     }
     const title = useAppStore.getState().trackTitle || i18n.t("common.untitled");
     const artist = useAppStore.getState().trackArtist || "";
-    const inferredSourceType = provider ?? sourceTypeFromAnalysis(response) ?? "upload";
+    const inferredSourceType = provider ?? (response.source_id ? "youtube" : "upload");
     const track: FavoriteTrack = {
       uniqueSongId: favoriteId,
       title,
@@ -445,78 +439,8 @@ export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
     }
   }
 
-  function migrateOlderFavoriteFromResponse(response: AnalysisComplete) {
-    const jobId = response.id;
-    const olderId = olderFavoriteIdFromResponse(response);
-    if (!jobId || !olderId) {
-      return;
-    }
-    const olderFavorite = useAppStore.getState().favorites.find(
-      (item) =>
-        item.uniqueSongId === olderId &&
-        (item.sourceType ?? "youtube") === "youtube",
-    );
-    if (!olderFavorite) {
-      return;
-    }
-    const hasJobFavorite = useAppStore.getState().favorites.some(
-      (item) => item.uniqueSongId === jobId,
-    );
-    if (hasJobFavorite) {
-      updateFavorites(
-        useAppStore.getState().favorites.filter((item) => item.uniqueSongId !== olderId),
-      );
-      return;
-    }
-    const migrated: FavoriteTrack = {
-      ...olderFavorite,
-      uniqueSongId: jobId,
-      sourceType: sourceTypeFromAnalysis(response) ?? olderFavorite.sourceType ?? "youtube",
-      title:
-        useAppStore.getState().trackTitle ||
-        olderFavorite.title ||
-        i18n.t("common.untitled"),
-      artist: useAppStore.getState().trackArtist || olderFavorite.artist || "",
-      duration: useAppStore.getState().trackDurationSec ?? olderFavorite.duration,
-    };
-    updateFavorites(
-      useAppStore.getState().favorites.map((item) =>
-        item.uniqueSongId === olderId ? migrated : item,
-      ),
-    );
-  }
-
-  function olderFavoriteIdFromResponse(response: AnalysisComplete) {
-    if (
-      response.source_provider &&
-      response.source_provider !== "youtube"
-    ) {
-      return null;
-    }
-    const sourceId = response.source_id;
-    if (!sourceId || sourceId === response.id || isLikelyJobId(sourceId)) {
-      return null;
-    }
-    return sourceId;
-  }
-
-  function sourceTypeFromAnalysis(response: AnalysisComplete): FavoriteTrack["sourceType"] | null {
-    if (
-      response.source_provider === "upload" ||
-      response.source_provider === "youtube" ||
-      response.source_provider === "soundcloud" ||
-      response.source_provider === "bandcamp"
-    ) {
-      return response.source_provider;
-    }
-    if (response.source_id) {
-      return "youtube";
-    }
-    return null;
-  }
-
   // Selecting a favorite row in the React panel: apply its tuning params,
-  // navigate to the play tab and load it (job id vs source id aware).
+  // navigate to the play tab and load it.
   function handleFavoriteSelect(
     favoriteId: string,
     sourceTypeRaw: string,
@@ -541,7 +465,7 @@ export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
         : "youtube";
     useAppStore
       .getState()
-      .navigateToTabWithState("play", { trackId: isLikelyJobId(favoriteId) ? favoriteId : null });
+      .navigateToTabWithState("play", { trackId: favoriteId });
     const selectedTrack = favorite
       ? favoriteToPlaylistTrack(favorite, sourceType)
       : null;
@@ -550,18 +474,10 @@ export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
       return;
     }
     const context = getAppContext();
-    if (sourceType === "upload" || isLikelyJobId(favoriteId)) {
-      void loadTrackByJobId(context, deps, favoriteId, {
-        preserveUrlTuning: true,
-        selectedTrack,
-        // Source-id favorites are never pruned: their loads can fail transiently.
-        onJobMissing: () => removeFavoriteWithToast(favoriteId),
-      });
-      return;
-    }
-    void loadTrackById(context, deps, favoriteId, {
+    void loadTrackByJobId(context, deps, favoriteId, {
       preserveUrlTuning: true,
       selectedTrack,
+      onJobMissing: () => removeFavoriteWithToast(favoriteId),
     });
   }
 
@@ -650,8 +566,7 @@ export function removeFavoriteWithToast(favoriteId: string) {
     });
   }
 
-  // Re-captures tuning + play mode onto the matched favorite, keeping its
-  // stored id (which may be a legacy source id rather than the current one).
+  // Re-captures tuning + play mode onto the matched favorite.
   async function updateFavoriteTuning(currentFavorite: FavoriteTrack) {
     const live = syncTuningParamsState(getAppContext());
     const stored = currentFavorite.tuningParams ?? null;
