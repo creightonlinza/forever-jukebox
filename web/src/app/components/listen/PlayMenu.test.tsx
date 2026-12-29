@@ -64,7 +64,6 @@ describe("PlayMenu", () => {
         favoriteToggleBusy: false,
         lastTrackId: "track1",
         lastJobId: "job1",
-        lastSourceId: null,
         lastSourceProvider: null,
         appConfig: {
           allow_user_upload: false,

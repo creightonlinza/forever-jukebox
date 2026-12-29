@@ -6,6 +6,7 @@ import { getBarProgress } from "../playback/bar-progress";
 import { useAppStore } from "../store";
 import { useTranslation } from "react-i18next";
 import { pathForTab } from "../tabs";
+import { isModifiedClick } from "../ui";
 import { SettingsButton } from "./Hero";
 
 function tabClass(active: boolean, pulsing = false) {
@@ -25,7 +26,7 @@ export function TabBar() {
   // Tabs are real links (crawlers only discover pages through anchor hrefs), but a
   // plain left click must stay an in-app store navigation, not a page load.
   const onClick = (tabId: TabId) => (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    if (isModifiedClick(event)) {
       return;
     }
     event.preventDefault();

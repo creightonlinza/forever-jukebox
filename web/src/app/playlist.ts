@@ -1,6 +1,7 @@
 import type { PlayMode } from "@forever-jukebox/shared/constants/playback";
 import { storedPlayMode } from "./favorites";
 import i18n from "./i18n";
+import { isLikelyJobId } from "./identity";
 
 export type PlaylistSourceType = "youtube" | "soundcloud" | "bandcamp" | "upload";
 
@@ -317,14 +318,9 @@ export function loadPlaylist(): PlaylistState {
       localStorage.removeItem(PLAYLIST_STORAGE_KEY);
       return emptyPlaylist();
     }
-    const lastIndex = Array.isArray(parsed) ? undefined : parsed.lastIndex;
-    const resumeIndex =
-      typeof lastIndex === "number" &&
-      Number.isInteger(lastIndex) &&
-      lastIndex >= 0 &&
-      lastIndex < tracks.length
-        ? lastIndex
-        : 0;
+    // lastIndex counts the stored entries, so match by id in case some were dropped.
+    const lastId = rawTracks[parsed.lastIndex ?? 0]?.id;
+    const resumeIndex = Math.max(0, tracks.findIndex((track) => track.id === lastId));
     return { tracks, currentIndex: -1, resumeIndex };
   } catch {
     return emptyPlaylist();
@@ -351,7 +347,8 @@ function normalizePlaylistTracks(tracks: PlaylistTrack[]) {
   const normalized: PlaylistTrack[] = [];
   for (const track of tracks) {
     const item = normalizePlaylistTrack(track);
-    if (!item) {
+    // Only an entry queued from search has no job id.
+    if (!item || (!item.queued && !isLikelyJobId(item.id))) {
       continue;
     }
     const key = playlistTrackKey(item);

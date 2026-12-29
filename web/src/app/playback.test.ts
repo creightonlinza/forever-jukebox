@@ -14,7 +14,7 @@ import {
   cancelPoll,
   changedTuningControls,
   loadAudioFromJob,
-  loadTrackById,
+  loadTrackByJobId,
   openExtras,
   pollAnalysis,
   resetForNewTrack,
@@ -103,11 +103,8 @@ vi.mock("./cache", () => ({
   readCachedTrack: vi.fn(async () => null),
   updateCachedTrack: vi.fn(async () => undefined),
   deleteCachedTrack: vi.fn(async () => undefined),
-  moveCachedTrack: vi.fn(async () => false),
   touchCachedTrack: vi.fn(async () => undefined),
 }));
-
-
 
 function setLocalStorage() {
   const store = new Map<string, string>();
@@ -168,14 +165,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-
 async function flushMicrotasks(count = 5) {
   for (let index = 0; index < count; index += 1) {
     await Promise.resolve();
   }
 }
-
-
 
 type TestAppContext = AppContext & {
   autocanonizer: NonNullable<AppContext["autocanonizer"]>;
@@ -2589,44 +2583,13 @@ describe("playback loading", () => {
     useAppStore.setState({ setActiveTab, navigateToTrackWithState });
   });
 
-  it("loads bare track ids as YouTube sources", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const context = createContext();
-    const deps = createLoadDeps();
-    const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
-    (fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        status: "failed",
-        id: jobId,
-        source_id: "abc123def45",
-        source_provider: "youtube",
-      }),
-    } as Response);
-
-    await loadTrackById(context, deps, "abc123def45");
-
-    expect(useAppStore.getState().lastTrackId).toBe(jobId);
-    expect(useAppStore.getState().lastJobId).toBe(jobId);
-    expect(useAppStore.getState().lastSourceProvider).toBe("youtube");
-    expect(deps.onTrackChange).toHaveBeenCalledWith(jobId);
-    expect(navigateToTrackWithState).toHaveBeenCalledWith(
-      jobId,
-      expect.objectContaining({ replace: true }),
-    );
-    expect((fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toBe(
-      "/api/jobs/by-source/youtube/abc123def45",
-    );
-  });
-
-  it("loads 32-character hex track ids as jobs", async () => {
+  it("loads a track by its job id", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const context = createContext();
     const deps = createLoadDeps();
     const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
 
-    await loadTrackById(context, deps, jobId);
+    await loadTrackByJobId(context, deps, jobId);
 
     expect(useAppStore.getState().lastTrackId).toBe(jobId);
     expect(useAppStore.getState().lastJobId).toBe(jobId);
@@ -2677,7 +2640,7 @@ describe("playback loading", () => {
         }),
       } as Response);
 
-    await loadTrackById(context, deps, jobId);
+    await loadTrackByJobId(context, deps, jobId);
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/analysis/${jobId}`);
     expect(fetchMock.mock.calls[1]?.[0]).toBe(`/api/jobs/${jobId}/retry`);
@@ -2719,7 +2682,7 @@ describe("playback loading", () => {
         json: async () => failedResponse,
       } as Response);
 
-    await loadTrackById(context, deps, jobId);
+    await loadTrackByJobId(context, deps, jobId);
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1]?.[0]).toBe(`/api/jobs/${jobId}/retry`);
@@ -2752,7 +2715,7 @@ describe("playback loading", () => {
         json: async () => failedResponse,
       } as Response);
 
-    await loadTrackById(context, deps, jobId);
+    await loadTrackByJobId(context, deps, jobId);
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1]?.[0]).toBe(`/api/jobs/${jobId}/retry`);
@@ -2788,7 +2751,7 @@ describe("playback loading", () => {
     });
     const deps = createLoadDeps();
 
-    await loadTrackById(context, deps, "soundcloud:sc-123", {
+    await loadTrackByJobId(context, deps, "sc-123", {
       preservePlaylist: true,
     });
 
@@ -2822,7 +2785,7 @@ describe("playback loading", () => {
     });
     const deps = createLoadDeps();
 
-    await loadTrackById(context, deps, "outside", {
+    await loadTrackByJobId(context, deps, "outside", {
       preservePlaylist: true,
     });
 
@@ -2853,7 +2816,7 @@ describe("playback loading", () => {
     });
     const deps = createLoadDeps();
 
-    await loadTrackById(context, deps, "outside", {
+    await loadTrackByJobId(context, deps, "outside", {
       preservePlaylist: true,
     });
 
@@ -2891,7 +2854,7 @@ describe("playback loading", () => {
     });
     const deps = createLoadDeps();
 
-    await loadTrackById(context, deps, "outside", {
+    await loadTrackByJobId(context, deps, "outside", {
       selectedTrack: {
         id: "outside",
         sourceType: "youtube",
@@ -2935,7 +2898,7 @@ describe("playback loading", () => {
     });
     const deps = createLoadDeps();
 
-    await loadTrackById(context, deps, "outside");
+    await loadTrackByJobId(context, deps, "outside");
 
     expect(useAppStore.getState().playlist.tracks.map((t) => t.id)).toEqual(["outside"]);
     expect(useAppStore.getState().playlist.currentIndex).toBe(0);
@@ -2947,7 +2910,7 @@ describe("playback loading", () => {
     const context = createContext();
     const deps = createLoadDeps();
 
-    await loadTrackById(context, deps, "solo");
+    await loadTrackByJobId(context, deps, "solo");
 
     expect(useAppStore.getState().playlist.tracks.map((t) => t.id)).toEqual(["solo"]);
     expect(useAppStore.getState().playlist.currentIndex).toBe(0);
@@ -2976,7 +2939,7 @@ describe("playback loading", () => {
     });
     const deps = createLoadDeps();
 
-    await loadTrackById(context, deps, "outside", { preservePlaylist: true });
+    await loadTrackByJobId(context, deps, "outside", { preservePlaylist: true });
 
     expect(useAppStore.getState().playlist.tracks.map((t) => t.id)).toEqual(["outside"]);
     expect(useAppStore.getState().playlist.currentIndex).toBe(0);

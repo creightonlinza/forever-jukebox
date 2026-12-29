@@ -1,7 +1,6 @@
 import {
   clearRenderedTracks,
   deleteRenderedTracks,
-  moveRenderedTracks,
   listRenderedTrackBytes,
 } from "@forever-jukebox/shared/audio/renderedTrackCache";
 
@@ -208,41 +207,6 @@ export async function touchCachedTrack(trackId: string, bytes: number) {
     }
   };
   await done;
-}
-
-// Moves cached audio to a new id. Resolves false when fromId has no audio.
-export async function moveCachedTrack(
-  fromId: string,
-  toId: string
-): Promise<boolean> {
-  const { tracks, meta, done } = await openTrackTransaction("readwrite");
-  let moved = false;
-  const request = tracks.get(fromId);
-  request.onsuccess = () => {
-    const cached = request.result as Partial<CachedTrack> | undefined;
-    if (!cached?.audio) {
-      return;
-    }
-    const next: CachedTrack = {
-      trackId: toId,
-      youtubeId: toId,
-      audio: cached.audio,
-      jobId: cached.jobId ?? toId,
-      updatedAt: Date.now(),
-    };
-    tracks.put(next);
-    meta.put(metaFor(next, toId));
-    tracks.delete(fromId);
-    meta.delete(fromId);
-    moved = true;
-  };
-  await done;
-  if (moved) {
-    await moveRenderedTracks(fromId, toId).catch((err: unknown) => {
-      console.warn(`Rendered track move failed: ${String(err)}`);
-    });
-  }
-  return moved;
 }
 
 // Removes the track's audio and its stored rendered copies. Cache Storage

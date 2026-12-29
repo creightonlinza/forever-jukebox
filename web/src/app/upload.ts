@@ -172,7 +172,6 @@ export async function uploadAudioFile(
     useAppStore.setState({ lastJobId: response.id });
     useAppStore.setState({ pendingAutoFavoriteId: response.id });
     useAppStore.setState({ lastTrackId: response.id });
-    useAppStore.setState({ lastSourceId: null });
     useAppStore.setState({ lastSourceProvider: "upload" });
     useAppStore.setState({ audioLoaded: false });
     useAppStore.setState({ analysisLoaded: false });
@@ -274,10 +273,6 @@ export async function uploadFromUrl(
     resetForNewTrack(context);
     useAppStore.setState({ lastTrackId: listenId });
     useAppStore.setState({ lastJobId: response.id });
-    useAppStore.setState({
-      lastSourceId:
-        typeof response.source_id === "string" ? response.source_id : null,
-    });
     useAppStore.setState({ lastSourceProvider: sourceProvider });
     useAppStore.setState({ pendingAutoFavoriteId: listenId });
     onAccepted?.();

@@ -1,5 +1,4 @@
-import { isLikelyJobId } from "./identity";
-import { loadTrackById, loadTrackByJobId } from "./playback";
+import { loadTrackByJobId } from "./playback";
 import type { PlaylistTrack } from "./playlist";
 import { getAppContext, getPlaybackDeps } from "./runtime";
 import { useAppStore } from "./store";
@@ -16,9 +15,5 @@ export function selectTrack(
   const options = { preserveUrlTuning: true, selectedTrack };
   useAppStore.setState({ tuningParams: selectedTrack?.tuningParams ?? null });
   useAppStore.getState().navigateToTabWithState("play", { trackId });
-  if (isLikelyJobId(trackId)) {
-    void loadTrackByJobId(context, deps, trackId, options);
-    return;
-  }
-  void loadTrackById(context, deps, trackId, options);
+  void loadTrackByJobId(context, deps, trackId, options);
 }

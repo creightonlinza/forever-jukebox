@@ -37,6 +37,9 @@ function setLocalStorage() {
   return store;
 }
 
+const jobA = "a".repeat(32);
+const jobB = "b".repeat(32);
+
 function track(
   id: string,
   sourceType: PlaylistTrack["sourceType"] = "youtube",
@@ -141,9 +144,18 @@ describe("playlist", () => {
 
   it("keeps the queued mark through save and restore", () => {
     setLocalStorage();
-    savePlaylist({ tracks: [track("a"), { ...track("b"), queued: true }], currentIndex: 0 });
+    savePlaylist({ tracks: [track(jobA), { ...track("yt-b"), queued: true }], currentIndex: 0 });
     const restored = loadPlaylist();
     expect(restored.tracks.map((item) => item.queued)).toEqual([undefined, true]);
+  });
+
+  it("drops saved entries without a job id unless they are queued", () => {
+    setLocalStorage();
+    const tracks = [track("yt-a"), track(jobA), track(jobB)];
+    savePlaylist({ tracks, currentIndex: 1 });
+    expect(loadPlaylist()).toMatchObject({ tracks: [{ id: jobA }, { id: jobB }], resumeIndex: 0 });
+    savePlaylist({ tracks, currentIndex: 2 });
+    expect(loadPlaylist().resumeIndex).toBe(1);
   });
 
   it("normalizes unknown source providers to youtube", () => {
@@ -254,7 +266,7 @@ describe("playlist", () => {
 
   it("saves, restores as inactive with the last position, and ignores malformed payloads", () => {
     const playlist = {
-      tracks: [track("a"), track("b")],
+      tracks: [track(jobA), track(jobB)],
       currentIndex: 1,
     };
 
@@ -276,17 +288,17 @@ describe("playlist", () => {
   it("restores single-track playlists and defaults the resume index", () => {
     localStorage.setItem(
       PLAYLIST_STORAGE_KEY,
-      JSON.stringify({ tracks: [track("a")] }),
+      JSON.stringify({ tracks: [track(jobA)] }),
     );
     expect(loadPlaylist()).toEqual({
-      tracks: [track("a")],
+      tracks: [track(jobA)],
       currentIndex: -1,
       resumeIndex: 0,
     });
 
     localStorage.setItem(
       PLAYLIST_STORAGE_KEY,
-      JSON.stringify({ tracks: [track("a"), track("b")], lastIndex: 5 }),
+      JSON.stringify({ tracks: [track(jobA), track(jobB)], lastIndex: 5 }),
     );
     expect(loadPlaylist().resumeIndex).toBe(0);
   });

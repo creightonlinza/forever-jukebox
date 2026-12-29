@@ -3,7 +3,7 @@ import { isLikelyJobId } from "./identity";
 import { favoriteTuningParams } from "./favorites";
 import { getCurrentTrackId, hasFailedTrackLoad, useAppStore } from "./store";
 import type { PlaybackDeps } from "./playback";
-import { loadTrackById, prepareCarriedAudioMode } from "./playback";
+import { loadTrackByJobId, prepareCarriedAudioMode } from "./playback";
 import { getTuningParamsStringFromUrl } from "./tuning";
 
 // Tuning kept for a track on this device; its playlist entry is the newest copy.
@@ -12,7 +12,7 @@ function savedTuningParams(trackId: string): string | null {
   const entry = playlist.tracks.find((track) => track.id === trackId);
   return entry
     ? (entry.tuningParams ?? null)
-    : favoriteTuningParams(favorites, { id: trackId });
+    : favoriteTuningParams(favorites, trackId);
 }
 
 export async function handleRouteChange(
@@ -54,7 +54,7 @@ export async function handleRouteChange(
         (state.playMode === "jukebox" ? null : savedTuningParams(trackId));
       useAppStore.setState({ tuningParams });
       state.navigateToTabWithState("play", { replace: true, trackId });
-      await loadTrackById(context, deps, trackId, {
+      await loadTrackByJobId(context, deps, trackId, {
         preserveUrlTuning: tuningParams !== null,
         preservePlaylist: true,
       });

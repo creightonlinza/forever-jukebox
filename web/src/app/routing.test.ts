@@ -7,7 +7,6 @@ import { useAppStore } from "./store";
 import { setWindowUrl } from "./__tests__/test-utils";
 
 vi.mock("./playback", () => ({
-  loadTrackById: vi.fn(),
   loadTrackByJobId: vi.fn(),
   prepareCarriedAudioMode: vi.fn(),
 }));
@@ -53,7 +52,7 @@ describe("routing", () => {
       vi.clearAllMocks();
       setWindowUrl(`http://localhost/listen/${trackId}`);
       await handleRouteChange(createContext(), createDeps(), `/listen/${trackId}`);
-      expect(playbackModule.loadTrackById).not.toHaveBeenCalled();
+      expect(playbackModule.loadTrackByJobId).not.toHaveBeenCalled();
       expect(navigateToTabWithState).toHaveBeenCalledWith("top", { replace: true });
     }
   });
@@ -64,7 +63,7 @@ describe("routing", () => {
     const context = createContext();
     const deps = createDeps();
     await handleRouteChange(context, deps, `/listen/${jobId}`);
-    expect(playbackModule.loadTrackById).toHaveBeenCalledWith(
+    expect(playbackModule.loadTrackByJobId).toHaveBeenCalledWith(
       context,
       deps,
       jobId,
@@ -80,7 +79,7 @@ describe("routing", () => {
     const deps = createDeps();
     await handleRouteChange(context, deps, `/listen/${jobId}`);
     expect(useAppStore.getState().tuningParams).toBe("jb=1");
-    expect(playbackModule.loadTrackById).toHaveBeenCalledWith(context, deps, jobId, {
+    expect(playbackModule.loadTrackByJobId).toHaveBeenCalledWith(context, deps, jobId, {
       preservePlaylist: true,
       preserveUrlTuning: true,
     });
@@ -116,7 +115,7 @@ describe("routing", () => {
         favorites: [saved],
       });
       expect(await openLink()).toBe("thresh=50");
-      expect(vi.mocked(playbackModule.loadTrackById).mock.calls[0][3]).toEqual({
+      expect(vi.mocked(playbackModule.loadTrackByJobId).mock.calls[0][3]).toEqual({
         preservePlaylist: true,
         preserveUrlTuning: true,
       });
@@ -141,7 +140,7 @@ describe("routing", () => {
     setWindowUrl(`http://localhost/listen/${jobId}`);
     useAppStore.setState({ lastTrackId: jobId });
     await handleRouteChange(createContext(), createDeps(), `/listen/${jobId}`);
-    expect(playbackModule.loadTrackById).toHaveBeenCalledTimes(1);
+    expect(playbackModule.loadTrackByJobId).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a job's load running while its analysis is polled", async () => {
@@ -149,7 +148,7 @@ describe("routing", () => {
     setWindowUrl(`http://localhost/listen/${jobId}`);
     useAppStore.setState({ lastTrackId: jobId, analysisPollInFlight: true });
     await handleRouteChange(createContext(), createDeps(), `/listen/${jobId}`);
-    expect(playbackModule.loadTrackById).not.toHaveBeenCalled();
+    expect(playbackModule.loadTrackByJobId).not.toHaveBeenCalled();
     expect(playbackModule.prepareCarriedAudioMode).toHaveBeenCalledTimes(1);
     expect(navigateToTabWithState).toHaveBeenCalledWith("play", {
       replace: true,
@@ -161,7 +160,7 @@ describe("routing", () => {
     useAppStore.setState({ lastTrackId: "dQw4w9WgXcQ", lastJobId: null });
     await handleRouteChange(createContext(), createDeps(), "/listen");
     expect(navigateToTabWithState).toHaveBeenCalledWith("play", { replace: true });
-    expect(playbackModule.loadTrackById).not.toHaveBeenCalled();
+    expect(playbackModule.loadTrackByJobId).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
     useAppStore.setState({ lastTrackId: null });

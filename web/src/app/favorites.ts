@@ -1,6 +1,7 @@
 import type { PlayMode } from "@forever-jukebox/shared/constants/playback";
 import type { PlaylistTrack } from "./playlist";
 import i18n from "./i18n";
+import { isLikelyJobId } from "./identity";
 
 export type FavoriteTrack = {
   uniqueSongId: string;
@@ -41,7 +42,9 @@ export function loadFavorites(): FavoriteTrack[] {
     if (!Array.isArray(parsed)) {
       return [];
     }
-    return sortFavorites(parsed).slice(0, maxFavorites());
+    return sortFavorites(
+      parsed.filter((item) => isLikelyJobId(item?.uniqueSongId)),
+    ).slice(0, maxFavorites());
   } catch {
     return [];
   }
@@ -188,57 +191,11 @@ export function favoriteToPlaylistTrack(
   };
 }
 
-export type CurrentTrackIdentity = {
-  lastTrackId: string | null;
-  lastJobId: string | null;
-  lastSourceId: string | null;
-  lastSourceProvider: string | null;
-};
-
-// Pure version of the favorites-handler current-track matcher so the React
-// play menu can derive the star button state from the store.
-export function findCurrentFavorite(
-  favorites: FavoriteTrack[],
-  identity: CurrentTrackIdentity,
-): FavoriteTrack | null {
-  const currentId = identity.lastTrackId ?? identity.lastJobId;
-  if (!currentId) {
-    return null;
-  }
-  const current = favorites.find((item) => item.uniqueSongId === currentId);
-  if (current) {
-    return current;
-  }
-  if (identity.lastSourceProvider && identity.lastSourceProvider !== "youtube") {
-    return null;
-  }
-  const sourceId = identity.lastSourceId;
-  if (
-    !sourceId ||
-    sourceId === currentId ||
-    /^[a-f0-9]{32}$/.test(sourceId)
-  ) {
-    return null;
-  }
-  return (
-    favorites.find(
-      (item) =>
-        item.uniqueSongId === sourceId &&
-        (item.sourceType ?? "youtube") === "youtube",
-    ) ?? null
-  );
-}
-
 // Tuning saved with a track's favorite, for a track picked outside the Favorites list.
 export function favoriteTuningParams(
   favorites: FavoriteTrack[],
-  track: { id?: string; source_id?: string; source_provider?: string | null },
+  jobId: string,
 ): string | null {
-  const favorite = findCurrentFavorite(favorites, {
-    lastTrackId: track.id ?? null,
-    lastJobId: null,
-    lastSourceId: track.source_id ?? null,
-    lastSourceProvider: track.source_provider ?? null,
-  });
+  const favorite = favorites.find((item) => item.uniqueSongId === jobId);
   return favorite?.tuningParams ?? null;
 }

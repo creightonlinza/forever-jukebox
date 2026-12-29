@@ -124,21 +124,6 @@ export async function deleteRenderedTracks(trackId: string) {
   }
 }
 
-// Re-keys the track's rendered copies to a new id.
-export async function moveRenderedTracks(fromId: string, toId: string) {
-  if (!hasCacheStorage()) {
-    return;
-  }
-  const cache = await caches.open(TRACK_CACHE);
-  for (const kind of KINDS) {
-    const response = await cache.match(trackUrl(kind, fromId));
-    if (response) {
-      await cache.put(trackUrl(kind, toId), response);
-      await cache.delete(trackUrl(kind, fromId));
-    }
-  }
-}
-
 type StoredTrack = { trackId: string; bytes: number; storedAt: number };
 
 // One entry per track, covering all of its rendered copies. Entries without
