@@ -154,7 +154,7 @@ export function usePresentedLoading(live: LiveLoading | null) {
   if (next?.task !== shown?.task || next?.key !== shown?.key) {
     setShown(next);
   }
-  const showingLive = Boolean(live && next && next.task === live.task && next.key === live.key);
+  const showingLive = Boolean(live && next?.task === live.task && next.key === live.key);
   if (showingLive) {
     lastShown.current = live;
   }

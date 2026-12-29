@@ -158,12 +158,11 @@ def _run_engine(
         for line in proc.stdout:
             if line.startswith("PROGRESS:"):
                 parts = line.strip().split(":", 2)
-                if len(parts) >= 2:
-                    try:
-                        progress = map_engine_progress(int(parts[1]))
-                        set_job_progress(DB_PATH, job_id, progress)
-                    except ValueError:
-                        pass
+                try:
+                    progress = map_engine_progress(int(parts[1]))
+                    set_job_progress(DB_PATH, job_id, progress)
+                except ValueError:
+                    pass
                 continue
             output_lines.append(line)
             logger.info("%s", line.rstrip())

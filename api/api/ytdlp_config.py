@@ -10,6 +10,7 @@ class _AlertLogger:
     """Prints yt-dlp warnings and errors to stderr and reports JS challenge solver failures."""
 
     def debug(self, message: str) -> None:
+        # yt-dlp requires this method and sends info messages here too; both are dropped.
         pass
 
     def warning(self, message: str) -> None:

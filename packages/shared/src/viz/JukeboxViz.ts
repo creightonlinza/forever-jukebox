@@ -1023,7 +1023,7 @@ class CanvasViz {
   };
 
   private readonly handlePointerUp = (event: PointerEvent) => {
-    if (!this.anchorDrag || event.pointerId !== this.anchorDrag.pointerId || !this.anchorEdit) {
+    if (event.pointerId !== this.anchorDrag?.pointerId || !this.anchorEdit) {
       return;
     }
     this.releaseAnchorPointer(event.pointerId);
@@ -1033,7 +1033,7 @@ class CanvasViz {
   };
 
   private readonly handlePointerCancel = (event: PointerEvent) => {
-    if (this.anchorDrag && event.pointerId === this.anchorDrag.pointerId) {
+    if (event.pointerId === this.anchorDrag?.pointerId) {
       this.releaseAnchorPointer(event.pointerId);
       this.cancelAnchorDrag();
     }

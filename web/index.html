@@ -22,6 +22,7 @@
             if (Date.now() - last < 30000) return false;
             sessionStorage.setItem("fj-asset-reload", String(Date.now()));
           } catch (e) {
+            // Without session storage a reload could loop, so skip it.
             return false;
           }
           location.reload();
@@ -35,7 +36,7 @@
             if (
               (el.tagName === "SCRIPT" || el.tagName === "LINK") &&
               url &&
-              url.indexOf("/assets/") !== -1
+              url.includes("/assets/")
             ) {
               reloadOnce();
             }

@@ -256,9 +256,11 @@ def normalize_job_error(raw: str | None) -> str:
         return ERROR_DOWNLOAD_UNAVAILABLE
     if "live youtube videos are not supported" in lowered:
         return ERROR_YOUTUBE_LIVE
-    if "max_track_length" in lowered or "track exceeds max track length" in lowered:
-        return ERROR_TRACK_TOO_LONG
-    if "max track length for this server is" in lowered:
+    if (
+        "max_track_length" in lowered
+        or "track exceeds max track length" in lowered
+        or "max track length for this server is" in lowered
+    ):
         return ERROR_TRACK_TOO_LONG
     return ERROR_GENERIC
 
@@ -434,16 +436,12 @@ def should_recycle_job(job) -> bool:
     if updated_at is not None and updated_at.tzinfo is None:
         updated_at = updated_at.replace(tzinfo=timezone.utc)
     log_path = STORAGE_ROOT / "logs" / f"{job.id}.log"
-    if log_path.exists():
-        if updated_at is None:
-            return True
-        try:
-            log_updated_at = datetime.fromtimestamp(log_path.stat().st_mtime, tz=timezone.utc)
-        except FileNotFoundError:
-            pass
-        else:
-            if log_updated_at >= updated_at:
-                return True
+    try:
+        log_updated_at = datetime.fromtimestamp(log_path.stat().st_mtime, tz=timezone.utc)
+    except FileNotFoundError:
+        log_updated_at = None
+    if log_updated_at is not None and (updated_at is None or log_updated_at >= updated_at):
+        return True
     if updated_at is None:
         return False
     age_s = (datetime.now(timezone.utc) - updated_at).total_seconds()
