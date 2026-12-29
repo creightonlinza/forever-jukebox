@@ -39,8 +39,19 @@ suite (`cd web && npm run test:e2e`) — see [`web/e2e/README.md`](./web/e2e/REA
 
 ## Android App (standalone repo)
 
-- Source + releases: [creightonlinza/forever-jukebox-android](https://github.com/creightonlinza/forever-jukebox-android)
-- Two builds: the Google Play app is offline-only. The GitHub Releases build is a manual install that also connects to a running Forever Jukebox server (enter the server URL in the app).
+### Full version (recommended)
+
+[![Download APK](https://img.shields.io/github/v/release/creightonlinza/forever-jukebox-android?style=for-the-badge&logo=android&logoColor=white&label=Download%20APK&color=3ddc84)](https://github.com/creightonlinza/forever-jukebox-android/releases/latest)
+
+On-device analysis and playback, plus Server mode: connect to a running Forever Jukebox server for Top Songs, search and favorites sync. Install the APK manually, then enter the server URL in the app.
+
+### FJ Local (offline only)
+
+<a href="https://play.google.com/store/apps/details?id=com.foreverjukebox.app.play"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" height="60"></a>
+
+On-device analysis and playback only. It does not connect to a server.
+
+Both builds can be installed side by side. Source: [creightonlinza/forever-jukebox-android](https://github.com/creightonlinza/forever-jukebox-android)
 
 ## Docker (production)
 
@@ -131,3 +142,13 @@ API routes are under `/api/*`. The Compose file uses a named Docker volume
 - Essentia: audio features and DSP toolkits.
 - yt-dlp: YouTube search metadata and audio.
 - OpenAI Codex (GPT-5): implementation guidance and tooling.
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=creightonlinza%2Fforever-jukebox&type=date&legend=bottom-right">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=creightonlinza/forever-jukebox&type=date&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=creightonlinza/forever-jukebox&type=date&legend=bottom-right" />
+   <img alt="Star History Chart" width="600" src="https://api.star-history.com/chart?repos=creightonlinza/forever-jukebox&type=date&legend=bottom-right" />
+ </picture>
+</a>
