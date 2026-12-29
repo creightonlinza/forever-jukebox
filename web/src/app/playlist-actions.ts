@@ -1,5 +1,4 @@
 import type { AppState } from "./context";
-import type { FavoriteTrack } from "./favorites";
 import { trackEvent } from "./analytics";
 import { isLikelyJobId } from "./identity";
 import { loadTrackById, loadTrackByJobId, togglePlayback } from "./playback";
@@ -22,10 +21,7 @@ import {
 } from "./playlist";
 import { getAppContext, getPlaybackDeps } from "./runtime";
 import { hasFailedTrackLoad, useAppStore } from "./store";
-import {
-  savedTuningParamsEquivalent,
-  syncTuningParamsState,
-} from "./tuning";
+import { syncTuningParamsState } from "./tuning";
 import { showToast } from "./ui";
 import i18n from "./i18n";
 
@@ -291,36 +287,12 @@ export async function loadPlaylistIndex(
       return playlist;
     }
     const track = playlist.tracks[playlist.currentIndex];
-    // A failed load leaves no loaded tuning to copy into the entry.
-    if (!track || hasFailedTrackLoad(useAppStore.getState())) {
+    // Until the analysis is applied, the engine does not hold the entry's tuning.
+    if (!track || !useAppStore.getState().analysisLoaded) {
       return playlist;
     }
     const playMode = useAppStore.getState().playMode;
     const tuningParams = getCurrentTuningParams();
-    const favorite = findFavoriteForPlaylistTrack(track);
-    if (favorite) {
-      const favoritePlayMode = favorite.playMode ?? "jukebox";
-      const favoriteTuningParams = normalizeStoredTuningParams(
-        favorite.tuningParams,
-      );
-      if (
-        playMode !== favoritePlayMode ||
-        !savedTuningParamsEquivalent(
-          tuningParams,
-          favoriteTuningParams,
-          getAppContext().defaultConfig,
-        )
-      ) {
-        updatePlaylist(
-          replaceActivePlaylistTrack(playlist, {
-            ...track,
-            tuningParams: favoriteTuningParams,
-            playMode: favorite.playMode,
-          }),
-        );
-        return useAppStore.getState().playlist;
-      }
-    }
     updatePlaylist(
       replaceActivePlaylistTrack(playlist, {
         ...track,
@@ -330,28 +302,6 @@ export async function loadPlaylistIndex(
     );
     return useAppStore.getState().playlist;
   }
-
-  function findFavoriteForPlaylistTrack(track: PlaylistTrack): FavoriteTrack | null {
-    return (
-      useAppStore
-        .getState()
-        .favorites.find(
-          (favorite) =>
-            favorite.uniqueSongId === track.id &&
-            favorite.sourceType === track.sourceType,
-        ) ?? null
-    );
-  }
-
-  function normalizeStoredTuningParams(tuningParams: string | null | undefined) {
-    return typeof tuningParams === "string" && tuningParams.trim()
-      ? tuningParams
-      : null;
-  }
-
-
-
-
 
   // The active entry may be picked again only when its load failed.
   function isLoadedPlaylistIndex(index: number) {

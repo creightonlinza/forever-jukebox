@@ -70,7 +70,10 @@ test.describe("a track keeps its tuning in every play mode", () => {
     await expect(page).toHaveURL(listenUrl(a));
   });
 
-  test("playlist prev/next keeps the tuning of an autocanonizer entry", async ({ page }) => {
+  test("playlist prev/next keeps changes made to a favorited entry", async ({ page }) => {
+    await loadTrackByDeepLink(page, a.id);
+    await page.locator("#favorite-toggle").click();
+    await expectToast(page, "Added to Favorites");
     await loadTrackByDeepLink(page, a.id, TUNING);
     await setMode(page, "autocanonizer");
     await page.locator('[data-tab-button="top"]').click();
