@@ -60,6 +60,34 @@ NTFY_TOPIC_ENV = "NTFY_TOPIC_KEY"
 DEFAULT_MAX_UPLOAD_MB = 20
 ALLOWED_UPLOAD_EXTS = {".m4a", ".webm", ".mp3", ".wav", ".flac", ".ogg", ".aac", ".opus", ".aiff"}
 
+# Prefer stereo browser-decodable audio streams over Dolby AC-3 / E-AC-3, IAMF,
+# or DTS surround tracks that browsers reject during Web Audio decoding.
+BROWSER_PLAYABLE_AUDIO_FORMAT = (
+    "bestaudio[acodec!*=?ec-3][acodec!*=?ac-3][acodec!*=?eac3]"
+    "[acodec!*=?ac3][acodec!*=?iamf][acodec!*=?dts][audio_channels<=?2]"
+    "/bestaudio[acodec^=opus]"
+    "/bestaudio[acodec^=mp4a]"
+    "/bestaudio/best"
+)
+
+# Audio codecs reliably decoded by Web Audio across major browsers.
+BROWSER_PLAYABLE_AUDIO_CODECS = frozenset(
+    {
+        "aac",
+        "flac",
+        "mp3",
+        "opus",
+        "pcm_f32le",
+        "pcm_s16be",
+        "pcm_s16le",
+        "pcm_s24be",
+        "pcm_s24le",
+        "pcm_s32le",
+        "pcm_u8",
+        "vorbis",
+    }
+)
+
 logger = get_logger()
 
 
@@ -410,6 +438,85 @@ def probe_audio_duration_seconds(path: Path) -> float | None:
     if not math.isfinite(duration_s) or duration_s <= 0:
         return None
     return duration_s
+
+
+def probe_audio_codec(path: Path) -> str | None:
+    """Return the lowercase FFprobe codec name of the first audio stream, or None."""
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "a:0",
+                "-show_entries",
+                "stream=codec_name",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except Exception:
+        return None
+    # Take the first non-empty line in case multiple entries are emitted.
+    for line in result.stdout.splitlines():
+        codec = line.strip().lower()
+        if codec:
+            return codec
+    return None
+
+
+def ensure_browser_playable_audio(path: Path) -> Path:
+    """Transcode unsupported audio codecs (e.g., AC-3/E-AC-3) to stereo AAC M4A.
+
+    Leaves the file untouched when the codec is already browser-decodable or when
+    ffprobe cannot determine a codec (for example, stub bytes in unit tests).
+    """
+    codec = probe_audio_codec(path)
+    if codec is None or codec in BROWSER_PLAYABLE_AUDIO_CODECS:
+        return path
+
+    target_path = path.with_suffix(".m4a")
+    tmp_path = target_path.with_name(f"{target_path.stem}.transcode.tmp.m4a")
+    try:
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                str(path),
+                "-vn",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ac",
+                "2",
+                "-movflags",
+                "+faststart",
+                str(tmp_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        # Atomically replace the target M4A and remove any replaced original extension.
+        tmp_path.replace(target_path)
+        if path.resolve() != target_path.resolve() and path.is_file():
+            path.unlink()
+    except Exception as exc:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise RuntimeError(f"Audio transcoding failed for codec {codec}: {exc}") from exc
+
+    logger.info("Transcoded %s from %s to browser-playable AAC (%s)", path.name, codec, target_path.name)
+    return target_path
 
 
 def probe_youtube_duration_seconds(youtube_id: str) -> float | None:
@@ -939,7 +1046,7 @@ def download_source_audio(
     ydl_opts = {
         "quiet": True,
         "skip_download": False,
-        "format": "bestaudio/best",
+        "format": BROWSER_PLAYABLE_AUDIO_FORMAT,
         "noplaylist": True,
         "allowed_extractors": SOURCE_EXTRACTORS,
         "max_filesize": 100 * 1024 * 1024,
@@ -1045,6 +1152,11 @@ def download_source_audio(
     if input_path_obj.resolve() != target_path:
         target_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(input_path_obj), str(target_path))
+    try:
+        target_path = ensure_browser_playable_audio(target_path)
+    except Exception as exc:
+        cleanup_failure(job_id, str(exc), source_provider, owner)
+        return
     try:
         store.save_audio(job_id, target_path)
     except Exception as exc:

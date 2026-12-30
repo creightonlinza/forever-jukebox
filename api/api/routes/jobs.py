@@ -79,6 +79,7 @@ from .jobs_runtime import (
     ANALYSIS_MISSING_MESSAGE,
     delete_job_artifacts,
     download_source_audio,
+    ensure_browser_playable_audio,
     queue_download,
     submit_download,
     error_code_for,
@@ -720,6 +721,7 @@ async def upload_audio(file: UploadFile = File(...)) -> JSONResponse:
             )
 
     try:
+        target_path = await run_in_threadpool(ensure_browser_playable_audio, target_path)
         await run_in_threadpool(store.save_audio, job_id, target_path)
     except Exception as exc:
         target_path.unlink(missing_ok=True)

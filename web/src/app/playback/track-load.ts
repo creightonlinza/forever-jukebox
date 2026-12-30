@@ -81,7 +81,15 @@ import {
 } from "./tuning-forms";
 
 const GENERIC_LOAD_ERROR_MESSAGE = () => i18n.t("errors.generic");
+// Cap retries once server analysis is complete so undecodable or persistently
+// missing audio cannot trap the UI in an infinite 100% polling loop.
+const MAX_COMPLETE_AUDIO_LOAD_RETRIES = 3;
+const MAX_COMPLETE_APPLY_RETRIES = 3;
 let pollController: AbortController | null = null;
+
+type AudioLoadResult =
+  | { ok: true }
+  | { ok: false; fatal: boolean; error: unknown; stale?: boolean };
 
 export type PlaybackDeps = {
   onTrackChange?: (trackId: string | null) => void;
@@ -232,47 +240,75 @@ export function resetForNewTrack(
   jukebox?.reset();
 }
 
-export async function loadAudioFromJob(context: AppContext, jobId: string) {
+/**
+ * Fetch and decode audio for a job, distinguishing fatal decode errors
+ * (such as unsupported codecs) from retryable fetch failures.
+ */
+async function loadAudioFromJobDetailed(
+  context: AppContext,
+  jobId: string,
+): Promise<AudioLoadResult> {
   const { autocanonizer, player } = context;
   const generation = getLoadGeneration();
+  let buffer: ArrayBuffer;
   try {
-    const buffer = await fetchAudio(jobId, undefined, (fraction) => {
+    buffer = await fetchAudio(jobId, undefined, (fraction) => {
       if (!isStaleLoad(generation)) {
         setTrackStepProgress(fraction);
       }
     });
-    // A newer load started while this download was in flight: its audio
-    // must not reach the player, the store, or the cache (where it would
-    // persist under the newer track's id).
-    if (isStaleLoad(generation)) {
-      return false;
-    }
-    await player.decode(buffer);
-    if (isStaleLoad(generation)) {
-      return false;
-    }
-    autocanonizer?.setAudio(player.getBuffer(), player.getContext());
-    useAppStore.setState({ audioLoaded: true });
-    useAppStore.setState({ audioLoadInFlight: false });
-    updateVizVisibility();
-    updateTrackInfo(context);
-    maybePrepareSwingMode(context);
-    maybePrepareInstrumentalMode(context);
-    maybePrepareWubMachine(context);
-    const cacheId = useAppStore.getState().lastTrackId ?? useAppStore.getState().lastJobId;
-    if (cacheId) {
-      updateCachedTrack(cacheId, { audio: buffer, jobId }).catch((err) => {
-        console.warn(`Cache save failed: ${String(err)}`);
-      });
-    }
-    return true;
   } catch (err) {
-    if (!isStaleLoad(generation)) {
+    const stale = isStaleLoad(generation);
+    if (!stale) {
       console.warn(`Audio load failed: ${String(err)}`);
       useAppStore.setState({ audioLoadInFlight: false });
     }
-    return false;
+    return { ok: false, fatal: false, error: err, stale };
   }
+  // A newer load started while this download was in flight: its audio
+  // must not reach the player, the store, or the cache (where it would
+  // persist under the newer track's id).
+  if (isStaleLoad(generation)) {
+    return { ok: false, fatal: false, error: null, stale: true };
+  }
+  try {
+    await player.decode(buffer);
+  } catch (err) {
+    const stale = isStaleLoad(generation);
+    if (!stale) {
+      console.warn(`Audio decode failed: ${String(err)}`);
+      useAppStore.setState({ audioLoadInFlight: false });
+    }
+    // Decode errors mean the downloaded bytes cannot be played by this browser;
+    // retrying the same file will never succeed.
+    return { ok: false, fatal: true, error: err, stale };
+  }
+  if (isStaleLoad(generation)) {
+    return { ok: false, fatal: false, error: null, stale: true };
+  }
+  autocanonizer?.setAudio(player.getBuffer(), player.getContext());
+  useAppStore.setState({ audioLoaded: true });
+  useAppStore.setState({ audioLoadInFlight: false });
+  updateVizVisibility();
+  updateTrackInfo(context);
+  maybePrepareSwingMode(context);
+  maybePrepareInstrumentalMode(context);
+  maybePrepareWubMachine(context);
+  const cacheId = useAppStore.getState().lastTrackId ?? useAppStore.getState().lastJobId;
+  if (cacheId) {
+    updateCachedTrack(cacheId, { audio: buffer, jobId }).catch((err) => {
+      console.warn(`Cache save failed: ${String(err)}`);
+    });
+  }
+  return { ok: true };
+}
+
+/**
+ * Fetch and decode audio for a job, returning true when audio is ready for playback.
+ */
+export async function loadAudioFromJob(context: AppContext, jobId: string) {
+  const result = await loadAudioFromJobDetailed(context, jobId);
+  return result.ok;
 }
 
 export function applyAnalysisResult(
@@ -363,6 +399,8 @@ export async function pollAnalysis(
   pollController?.abort();
   pollController = controller;
   useAppStore.setState({ analysisPollInFlight: true });
+  let completeAudioFailures = 0;
+  let completeApplyFailures = 0;
   try {
     while (true) {
       if (controller.signal.aborted || isStaleLoad(generation)) {
@@ -422,16 +460,36 @@ export async function pollAnalysis(
           setLoadingStep(context, analysisStep("track"));
         }
         if (!useAppStore.getState().audioLoaded) {
-          const audioLoaded = await loadAudioFromJob(context, jobId);
+          const audioResult = await loadAudioFromJobDetailed(context, jobId);
           if (isStaleLoad(generation)) {
             return;
           }
-          if (!audioLoaded) {
+          if (!audioResult.ok) {
+            completeAudioFailures += 1;
+            // Bail out immediately on fatal decode errors or after bounded transient retries.
+            if (
+              audioResult.fatal ||
+              completeAudioFailures >= MAX_COMPLETE_AUDIO_LOAD_RETRIES
+            ) {
+              setAnalysisStatus(
+                context,
+                () =>
+                  i18n.t("status.loadFailed", {
+                    error: formatErrorForDisplay(audioResult.error),
+                  }),
+              );
+              return;
+            }
             await delay(ANALYSIS_POLL_INTERVAL_MS, controller.signal);
             continue;
           }
         }
         if (applyAnalysisResult(context, response, deps.onAnalysisLoaded)) {
+          return;
+        }
+        completeApplyFailures += 1;
+        if (completeApplyFailures >= MAX_COMPLETE_APPLY_RETRIES) {
+          setAnalysisStatus(context, GENERIC_LOAD_ERROR_MESSAGE);
           return;
         }
       }
@@ -526,11 +584,21 @@ async function continueTrackLoadWithResponse(
   }
   if (isAnalysisComplete(response)) {
     if (!useAppStore.getState().audioLoaded) {
-      const audioLoaded = await loadAudioFromJob(context, response.id);
+      const audioResult = await loadAudioFromJobDetailed(context, response.id);
       if (isStaleLoad(generation)) {
         return false;
       }
-      if (!audioLoaded) {
+      if (!audioResult.ok) {
+        if (audioResult.fatal) {
+          setAnalysisStatus(
+            context,
+            () =>
+              i18n.t("status.loadFailed", {
+                error: formatErrorForDisplay(audioResult.error),
+              }),
+          );
+          return false;
+        }
         await pollAnalysis(context, deps, response.id);
         return !isStaleLoad(generation);
       }
