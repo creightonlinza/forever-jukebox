@@ -509,6 +509,27 @@ describe("audio decode failure loop guards", () => {
     warn.mockRestore();
   });
 
+  it("exits pollAnalysis when audio fails to decode during analysis", async () => {
+    const decodeError = new Error("Unable to decode audio data");
+    const context = createContextWithDecode(vi.fn().mockRejectedValue(decodeError));
+    vi.mocked(fetchAnalysis).mockResolvedValue({
+      id: jobId,
+      status: "processing",
+      progress: 50,
+    } as never);
+    vi.mocked(fetchAudio).mockResolvedValue(new ArrayBuffer(16));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await pollAnalysis(context, deepStub() as PlaybackDeps, jobId);
+
+    expect(fetchAnalysis).toHaveBeenCalledTimes(1);
+    expect(fetchAudio).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().analysisStatusText()).toContain(
+      "Unable to decode audio data",
+    );
+    warn.mockRestore();
+  });
+
   it("caps transient audio fetch retries once analysis is complete", async () => {
     vi.useFakeTimers();
     const hadWindow = "window" in globalThis;

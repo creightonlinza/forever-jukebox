@@ -217,7 +217,9 @@ export async function loadPlaylistIndex(
       rollBackPlaylistActivation(track, previousPlaylist);
       return false;
     }
-    if (options?.playAfterLoad && !useAppStore.getState().isRunning) {
+    const state = useAppStore.getState();
+    // After a failed load the player still holds the previous track.
+    if (options?.playAfterLoad && !state.isRunning && !hasFailedTrackLoad(state)) {
       togglePlayback(context);
     }
     return true;

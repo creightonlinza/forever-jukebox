@@ -30,6 +30,7 @@ from .utils import (
     analysis_path_for,
     audio_path_for,
     get_logger,
+    is_finished_audio,
     read_analysis_json,
     resolve_analysis_path,
 )
@@ -67,6 +68,13 @@ class LocalStore:
 
     def has_audio(self, job_id: str) -> bool:
         return audio_path_for(self.root, job_id) is not None
+
+    def audio_suffixes(self, job_ids: Iterable[str]) -> Iterator[tuple[str, str | None]]:
+        """Each job's audio extension, or None without audio, from one directory scan."""
+        paths = self.audio_dir().glob("*")
+        suffixes = {path.stem: path.suffix for path in paths if is_finished_audio(path, path.stem)}
+        for job_id in job_ids:
+            yield job_id, suffixes.get(job_id)
 
     @contextmanager
     def local_audio(self, job_id: str) -> Iterator[Path | None]:
@@ -203,6 +211,12 @@ class S3Store:
 
     def has_audio(self, job_id: str) -> bool:
         return self._head(audio_key(job_id)) is not None
+
+    def audio_suffixes(self, job_ids: Iterable[str]) -> Iterator[tuple[str, str | None]]:
+        """Each job's audio extension, or None without audio, from one HEAD per job."""
+        for job_id in job_ids:
+            head = self._head(audio_key(job_id))
+            yield job_id, (head.get("Metadata") or {}).get("ext", "") if head else None
 
     @contextmanager
     def local_audio(self, job_id: str) -> Iterator[Path | None]:

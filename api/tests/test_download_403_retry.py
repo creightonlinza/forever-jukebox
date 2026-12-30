@@ -302,41 +302,53 @@ class BrowserPlayableAudioTests(unittest.TestCase):
             audio_path.write_bytes(b"opus-bytes")
 
             with (
-                patch.object(jobs_runtime_module, "probe_audio_codec", return_value="opus"),
-                patch.object(jobs_runtime_module.subprocess, "run") as run_mock,
-            ):
-                self.assertEqual(ensure_browser_playable_audio(audio_path), audio_path)
-                run_mock.assert_not_called()
-
-            with (
-                patch.object(jobs_runtime_module, "probe_audio_codec", return_value=None),
-                patch.object(jobs_runtime_module.subprocess, "run") as run_mock,
-            ):
-                self.assertEqual(ensure_browser_playable_audio(audio_path), audio_path)
-                run_mock.assert_not_called()
-
-    def test_ensure_browser_playable_audio_transcodes_eac3_to_aac_m4a(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            audio_path = Path(tmp) / "track.m4a"
-            audio_path.write_bytes(b"eac3-bytes")
-
-            def fake_ffmpeg(cmd: list[str], **_kwargs: object) -> None:
-                Path(cmd[-1]).write_bytes(b"aac-bytes")
-
-            with (
-                patch.object(jobs_runtime_module, "probe_audio_codec", return_value="eac3"),
                 patch.object(
-                    jobs_runtime_module.subprocess, "run", side_effect=fake_ffmpeg
-                ) as run_mock,
+                    jobs_runtime_module,
+                    "probe_audio_format",
+                    return_value=("matroska,webm", "opus"),
+                ),
+                patch.object(jobs_runtime_module.subprocess, "run") as run_mock,
             ):
-                result = ensure_browser_playable_audio(audio_path)
+                self.assertEqual(ensure_browser_playable_audio(audio_path), audio_path)
+                run_mock.assert_not_called()
 
-            self.assertEqual(result, audio_path)
-            self.assertEqual(audio_path.read_bytes(), b"aac-bytes")
-            ffmpeg_cmd = run_mock.call_args.args[0]
-            self.assertEqual(ffmpeg_cmd[0], "ffmpeg")
-            self.assertIn("aac", ffmpeg_cmd)
-            self.assertIn("-ac", ffmpeg_cmd)
+            with (
+                patch.object(jobs_runtime_module, "probe_audio_format", return_value=(None, None)),
+                patch.object(jobs_runtime_module.subprocess, "run") as run_mock,
+            ):
+                self.assertEqual(ensure_browser_playable_audio(audio_path), audio_path)
+                run_mock.assert_not_called()
+
+    def test_ensure_browser_playable_audio_transcodes_to_aac_m4a(self) -> None:
+        def fake_ffmpeg(cmd: list[str], **_kwargs: object) -> None:
+            Path(cmd[-1]).write_bytes(b"aac-bytes")
+
+        cases = (
+            ("track.m4a", ("mov,mp4,m4a,3gp,3g2,mj2", "eac3")),
+            ("track.aiff", ("aiff", "pcm_s16be")),
+            # Little-endian AIFF reports the same codec as WAV.
+            ("track.aiff", ("aiff", "pcm_s16le")),
+        )
+        for name, probed in cases:
+            with self.subTest(probed=probed), tempfile.TemporaryDirectory() as tmp:
+                audio_path = Path(tmp) / name
+                audio_path.write_bytes(b"source-bytes")
+
+                with (
+                    patch.object(jobs_runtime_module, "probe_audio_format", return_value=probed),
+                    patch.object(
+                        jobs_runtime_module.subprocess, "run", side_effect=fake_ffmpeg
+                    ) as run_mock,
+                ):
+                    result = ensure_browser_playable_audio(audio_path)
+
+                self.assertEqual(list(Path(tmp).iterdir()), [result])
+                self.assertEqual(result.name, "track.m4a")
+                self.assertEqual(result.read_bytes(), b"aac-bytes")
+                ffmpeg_cmd = run_mock.call_args.args[0]
+                self.assertEqual(ffmpeg_cmd[0], "ffmpeg")
+                self.assertIn("aac", ffmpeg_cmd)
+                self.assertIn("-ac", ffmpeg_cmd)
 
 
 if __name__ == "__main__":

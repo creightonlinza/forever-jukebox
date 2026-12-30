@@ -89,7 +89,7 @@ let pollController: AbortController | null = null;
 
 type AudioLoadResult =
   | { ok: true }
-  | { ok: false; fatal: boolean; error: unknown; stale?: boolean };
+  | { ok: false; fatal: boolean; error: unknown };
 
 export type PlaybackDeps = {
   onTrackChange?: (trackId: string | null) => void;
@@ -240,6 +240,12 @@ export function resetForNewTrack(
   jukebox?.reset();
 }
 
+function setLoadFailedStatus(context: AppContext, error: unknown) {
+  setAnalysisStatus(context, () =>
+    i18n.t("status.loadFailed", { error: formatErrorForDisplay(error) }),
+  );
+}
+
 /**
  * Fetch and decode audio for a job, distinguishing fatal decode errors
  * (such as unsupported codecs) from retryable fetch failures.
@@ -258,33 +264,31 @@ async function loadAudioFromJobDetailed(
       }
     });
   } catch (err) {
-    const stale = isStaleLoad(generation);
-    if (!stale) {
+    if (!isStaleLoad(generation)) {
       console.warn(`Audio load failed: ${String(err)}`);
       useAppStore.setState({ audioLoadInFlight: false });
     }
-    return { ok: false, fatal: false, error: err, stale };
+    return { ok: false, fatal: false, error: err };
   }
   // A newer load started while this download was in flight: its audio
   // must not reach the player, the store, or the cache (where it would
   // persist under the newer track's id).
   if (isStaleLoad(generation)) {
-    return { ok: false, fatal: false, error: null, stale: true };
+    return { ok: false, fatal: false, error: null };
   }
   try {
     await player.decode(buffer);
   } catch (err) {
-    const stale = isStaleLoad(generation);
-    if (!stale) {
+    if (!isStaleLoad(generation)) {
       console.warn(`Audio decode failed: ${String(err)}`);
       useAppStore.setState({ audioLoadInFlight: false });
     }
     // Decode errors mean the downloaded bytes cannot be played by this browser;
     // retrying the same file will never succeed.
-    return { ok: false, fatal: true, error: err, stale };
+    return { ok: false, fatal: true, error: err };
   }
   if (isStaleLoad(generation)) {
-    return { ok: false, fatal: false, error: null, stale: true };
+    return { ok: false, fatal: false, error: null };
   }
   autocanonizer?.setAudio(player.getBuffer(), player.getContext());
   useAppStore.setState({ audioLoaded: true });
@@ -439,8 +443,12 @@ export async function pollAnalysis(
           !useAppStore.getState().audioLoadInFlight
         ) {
           useAppStore.setState({ audioLoadInFlight: true });
-          await loadAudioFromJob(context, jobId);
+          const audioResult = await loadAudioFromJobDetailed(context, jobId);
           if (isStaleLoad(generation)) {
+            return;
+          }
+          if (!audioResult.ok && audioResult.fatal) {
+            setLoadFailedStatus(context, audioResult.error);
             return;
           }
         }
@@ -471,13 +479,7 @@ export async function pollAnalysis(
               audioResult.fatal ||
               completeAudioFailures >= MAX_COMPLETE_AUDIO_LOAD_RETRIES
             ) {
-              setAnalysisStatus(
-                context,
-                () =>
-                  i18n.t("status.loadFailed", {
-                    error: formatErrorForDisplay(audioResult.error),
-                  }),
-              );
+              setLoadFailedStatus(context, audioResult.error);
               return;
             }
             await delay(ANALYSIS_POLL_INTERVAL_MS, controller.signal);
@@ -590,13 +592,7 @@ async function continueTrackLoadWithResponse(
       }
       if (!audioResult.ok) {
         if (audioResult.fatal) {
-          setAnalysisStatus(
-            context,
-            () =>
-              i18n.t("status.loadFailed", {
-                error: formatErrorForDisplay(audioResult.error),
-              }),
-          );
+          setLoadFailedStatus(context, audioResult.error);
           return false;
         }
         await pollAnalysis(context, deps, response.id);
@@ -702,10 +698,7 @@ async function loadTrack(
     return await continueTrackLoadWithResponse(context, deps, response);
   } catch (err) {
     if (!isStaleLoad(generation)) {
-      setAnalysisStatus(
-        context,
-        () => i18n.t("status.loadFailed", { error: formatErrorForDisplay(err) }),
-      );
+      setLoadFailedStatus(context, err);
     }
     return false;
   }
