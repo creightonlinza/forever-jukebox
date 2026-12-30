@@ -7,6 +7,7 @@ import {
   formatErrorForDisplay,
   inferSourceProviderFromUrl,
 } from "./errorDisplay";
+import { favoriteTuningParams } from "./favorites";
 import type { PlaylistTrack } from "./playlist";
 import { setLoadingStep, showToast } from "./ui";
 import { analysisStep } from "./job-progress";
@@ -262,15 +263,17 @@ export async function uploadFromUrl(
     }
     const listenId = response.id;
     const playlistSourceType = normalizeUploadedSourceType(sourceProvider);
+    const tuningParams = favoriteTuningParams(useAppStore.getState().favorites, listenId);
     deps.onNormalTrackSelected?.({
       id: listenId,
       sourceType: playlistSourceType,
       title: i18n.t("common.untitled"),
       artist: "",
       duration: null,
-      tuningParams: null,
+      tuningParams,
     });
     resetForNewTrack(context);
+    useAppStore.setState({ tuningParams });
     useAppStore.setState({ lastTrackId: listenId });
     useAppStore.setState({ lastJobId: response.id });
     useAppStore.setState({ lastSourceProvider: sourceProvider });
@@ -278,7 +281,7 @@ export async function uploadFromUrl(
     onAccepted?.();
     useAppStore.getState().navigateToTrackWithState(listenId, {
       replace: true,
-      tuningParams: null,
+      tuningParams,
     });
     useAppStore.getState().setActiveTab("play");
     setLoadingStep(context, analysisStep("fetch"));

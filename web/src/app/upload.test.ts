@@ -135,6 +135,7 @@ describe("uploadFromUrl", () => {
 
     expect(useAppStore.getState().lastTrackId).toBe(jobId);
     expect(useAppStore.getState().pendingAutoFavoriteId).toBe(jobId);
+    expect(useAppStore.getState().tuningParams).toBeNull();
     expect(useAppStore.getState().navigationRequest).toEqual({
       id: 1,
       to: `/listen/${jobId}`,
@@ -148,6 +149,37 @@ describe("uploadFromUrl", () => {
         sourceType: "youtube",
         tuningParams: null,
       }),
+    );
+  });
+
+  it("loads a favorite's saved tuning from a pasted link", async () => {
+    const { deps, onNormalTrackSelected, pollAnalysisJob } = createHarness();
+    const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
+    useAppStore.setState({
+      favorites: [
+        { uniqueSongId: jobId, title: "Song", artist: "Artist", duration: null, sourceType: "youtube", tuningParams: "jb=1" },
+      ],
+    });
+    vi.mocked(resetForNewTrack).mockImplementationOnce(() =>
+      useAppStore.setState({ tuningParams: null }),
+    );
+    vi.mocked(startUrlAnalysis).mockResolvedValue({
+      id: jobId,
+      status: "queued",
+      source_provider: "youtube",
+    });
+    // The analysis reads the tuning from the store.
+    pollAnalysisJob.mockImplementation(async () => {
+      expect(useAppStore.getState().tuningParams).toBe("jb=1");
+    });
+
+    await uploadFromUrl(deps, "https://www.youtube.com/watch?v=abc123def45");
+
+    expect(pollAnalysisJob).toHaveBeenCalledWith(jobId);
+    expect(showToast).not.toHaveBeenCalled();
+    expect(useAppStore.getState().navigationRequest?.to).toBe(`/listen/${jobId}?jb=1`);
+    expect(onNormalTrackSelected).toHaveBeenCalledWith(
+      expect.objectContaining({ id: jobId, tuningParams: "jb=1" }),
     );
   });
 

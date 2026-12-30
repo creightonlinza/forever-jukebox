@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   expectToast,
+  fetchAppConfig,
   getFixtureTrack,
   getSecondFixtureTrack,
   loadTrackByDeepLink,
@@ -189,5 +190,22 @@ test.describe("a favorited track picked outside Favorites loads its saved tuning
     await page.locator("#search-input").press("Enter");
     await page.locator("#search-results .search-select").first().click();
     await expectLoaded(page, a, TUNING);
+  });
+
+  test("from a pasted link in autocanonizer, which stays selected", async ({ page, request, baseURL }) => {
+    const config = await fetchAppConfig(request, baseURL!);
+    test.skip(!config.allow_user_url, "URL uploads disabled");
+    await page.route("**/api/analysis/url", async (route) =>
+      route.fulfill({ response: await page.request.get(`/api/analysis/${a.id}`) }),
+    );
+    await setMode(page, "autocanonizer");
+    await page.locator('[data-tab-button="search"]').click();
+    await page.locator('[data-search-subtab="upload"]').click();
+    await page.locator("#upload-youtube-input").fill("https://www.youtube.com/watch?v=abc123def45");
+    await page.locator("#upload-youtube-button").click();
+    await expectLoaded(page, a, "?mode=autocanonizer");
+    await setMode(page, "jukebox");
+    await expect(page).toHaveURL(listenUrl(a, TUNING));
+    await expect(page.locator("#viz-now-playing")).toContainText("(nightcore)");
   });
 });
