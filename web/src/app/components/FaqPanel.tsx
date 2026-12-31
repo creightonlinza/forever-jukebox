@@ -6,7 +6,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { HeroSocials } from "./Hero";
 
 const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.foreverjukebox.app.play";
-const ANDROID_RELEASES_URL = "https://github.com/creightonlinza/forever-jukebox-android/releases";
+const ANDROID_RELEASES_URL = "https://github.com/creightonlinza/forever-jukebox-android/releases/latest";
 
 // Sharing a name makes the browser keep one FAQ section open at a time.
 function FaqItem({
