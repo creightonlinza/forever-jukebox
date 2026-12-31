@@ -3,11 +3,8 @@ import { storedPlayMode } from "./favorites";
 import i18n from "./i18n";
 import { isLikelyJobId } from "./identity";
 
-export type PlaylistSourceType = "youtube" | "soundcloud" | "bandcamp" | "upload";
-
 export type PlaylistTrack = {
   id: string;
-  sourceType: PlaylistSourceType;
   title: string;
   artist: string;
   duration: number | null;
@@ -37,10 +34,6 @@ export const PLAYLIST_MAX_TRACKS = 25;
 
 export function emptyPlaylist(): PlaylistState {
   return { tracks: [], currentIndex: -1 };
-}
-
-export function playlistTrackKey(track: Pick<PlaylistTrack, "id" | "sourceType">) {
-  return `${track.sourceType}:${track.id.trim()}`;
 }
 
 export function isPlaylistActive(playlist: PlaylistState) {
@@ -87,7 +80,6 @@ export function replacedPlaylistTrackTitle(
   if (!hasActivePlaylistControls(playlist)) {
     return null;
   }
-  // Ids are unique across sources; a source type can differ for the same job.
   const current = playlist.tracks[playlist.currentIndex];
   return current.id === track.id ? null : current.title;
 }
@@ -105,7 +97,7 @@ export function canMovePlaylistNext(playlist: PlaylistState) {
 
 function normalizePlaylistTrack(track: PlaylistTrack): PlaylistTrack | null {
   const id = typeof track.id === "string" ? track.id.trim() : "";
-  if (!id || !isPlaylistSourceType(track.sourceType)) {
+  if (!id) {
     return null;
   }
   const title =
@@ -123,7 +115,6 @@ function normalizePlaylistTrack(track: PlaylistTrack): PlaylistTrack | null {
       : null;
   const normalized: PlaylistTrack = {
     id,
-    sourceType: track.sourceType,
     title,
     artist,
     duration,
@@ -155,8 +146,7 @@ export function addPlaylistTrack(
     return { playlist, status: "invalid" };
   }
   const existingTracks = playlist.tracks;
-  const existingKeys = new Set(existingTracks.map(playlistTrackKey));
-  if (existingKeys.has(playlistTrackKey(normalizedTrack))) {
+  if (existingTracks.some((item) => item.id === normalizedTrack.id)) {
     return { playlist, status: "duplicate" };
   }
   if (existingTracks.length === 0) {
@@ -165,7 +155,7 @@ export function addPlaylistTrack(
       // loaded (body.playlist-add-enabled). Kept as a defensive guard.
       return { playlist, status: "invalid" };
     }
-    if (playlistTrackKey(normalizedCurrent) === playlistTrackKey(normalizedTrack)) {
+    if (normalizedCurrent.id === normalizedTrack.id) {
       return { playlist, status: "duplicate" };
     }
     return {
@@ -212,10 +202,9 @@ export function replaceActivePlaylistTrack(
   const currentIndex = playlist.currentIndex;
   const nextTracks = playlist.tracks.slice();
   nextTracks[currentIndex] = normalized;
-  const replacementKey = playlistTrackKey(normalized);
   const duplicateIndex = nextTracks.findIndex(
     (candidate, index) =>
-      index !== currentIndex && playlistTrackKey(candidate) === replacementKey,
+      index !== currentIndex && candidate.id === normalized.id,
   );
   let nextCurrentIndex = currentIndex;
   if (duplicateIndex >= 0) {
@@ -351,25 +340,11 @@ function normalizePlaylistTracks(tracks: PlaylistTrack[]) {
     if (!item || (!item.queued && !isLikelyJobId(item.id))) {
       continue;
     }
-    const key = playlistTrackKey(item);
-    if (seen.has(key)) {
+    if (seen.has(item.id)) {
       continue;
     }
-    seen.add(key);
+    seen.add(item.id);
     normalized.push(item);
   }
   return normalized;
-}
-
-export function normalizePlaylistSourceType(value: unknown): PlaylistSourceType {
-  return isPlaylistSourceType(value) ? value : "youtube";
-}
-
-function isPlaylistSourceType(value: unknown): value is PlaylistSourceType {
-  return (
-    value === "youtube" ||
-    value === "soundcloud" ||
-    value === "bandcamp" ||
-    value === "upload"
-  );
 }

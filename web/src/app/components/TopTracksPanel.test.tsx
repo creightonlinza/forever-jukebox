@@ -136,7 +136,6 @@ describe("TopTracksPanel", () => {
       "a3f3c0dc73c6476c9db95c227f9206f2",
       expect.objectContaining({
         id: "a3f3c0dc73c6476c9db95c227f9206f2",
-        sourceType: "youtube",
         title: "Song",
       }),
     );
@@ -148,11 +147,10 @@ describe("TopTracksPanel", () => {
       useAppStore.setState({
         favorites: [
           {
-            uniqueSongId: id,
+            jobId: id,
             title: "Song",
             artist: "Artist",
             duration: null,
-            sourceType: "youtube",
             tuningParams: "jb=1",
           },
         ],
@@ -247,11 +245,10 @@ describe("TopTracksPanel", () => {
       useAppStore.setState({
         favorites: [
           {
-            uniqueSongId: "a3f3c0dc73c6476c9db95c227f9206f2",
+            jobId: "a3f3c0dc73c6476c9db95c227f9206f2",
             title: "Saved Song",
             artist: "",
             duration: null,
-            sourceType: "youtube" as const,
           },
         ],
       });
@@ -290,18 +287,16 @@ describe("TopTracksPanel", () => {
         topSongsTab: "favorites",
         favorites: [
           {
-            uniqueSongId: "a3f3c0dc73c6476c9db95c227f9206f2",
+            jobId: "a3f3c0dc73c6476c9db95c227f9206f2",
             title: "Alpha",
             artist: "Zed",
             duration: null,
-            sourceType: "youtube",
           },
           {
-            uniqueSongId: "fav2",
+            jobId: "fav2",
             title: "Beta",
             artist: "Ann",
             duration: null,
-            sourceType: "youtube",
             tuningParams: "jb=1",
             playMode: "autocanonizer",
           },
@@ -334,10 +329,7 @@ describe("TopTracksPanel", () => {
 
     // select a row
     await userEvent.click(screen.getByText("Alpha"));
-    expect(h.selectFavorite).toHaveBeenCalledWith(
-      "a3f3c0dc73c6476c9db95c227f9206f2",
-      "youtube",
-    );
+    expect(h.selectFavorite).toHaveBeenCalledWith("a3f3c0dc73c6476c9db95c227f9206f2");
 
     // remove
     await userEvent.click(
@@ -352,18 +344,16 @@ describe("TopTracksPanel", () => {
         topSongsTab: "favorites",
         favorites: [
           {
-            uniqueSongId: "fav1",
+            jobId: "fav1",
             title: "Alpha",
             artist: "Zed",
             duration: null,
-            sourceType: "youtube",
           },
           {
-            uniqueSongId: "fav2",
+            jobId: "fav2",
             title: "Beta",
             artist: "Ann",
             duration: null,
-            sourceType: "youtube",
           },
         ],
       });
@@ -442,11 +432,10 @@ describe("TopTracksPanel", () => {
       useAppStore.setState({
         favorites: [
           {
-            uniqueSongId: "a3f3c0dc73c6476c9db95c227f9206f2",
+            jobId: "a3f3c0dc73c6476c9db95c227f9206f2",
             title: "Song",
             artist: "Artist",
             duration: null,
-            sourceType: "youtube",
           },
         ],
       });
@@ -526,11 +515,10 @@ describe("TopTracksPanel", () => {
   describe("entering a sync code", () => {
     const code = "alpha-bravo-charlie";
     const track = (id: string) => ({
-      uniqueSongId: id,
+      jobId: id,
       title: id,
       artist: "",
       duration: null,
-      sourceType: "youtube" as const,
     });
     const cloud = [track("cloud")];
     const isOpen = () =>
@@ -600,6 +588,18 @@ describe("TopTracksPanel", () => {
       expect(h.connectSyncCode).toHaveBeenCalledWith(preview(1, 10));
       expect(h.combineSyncCode).not.toHaveBeenCalled();
       expect(isOpen()).toBe(false);
+    });
+
+    it("ignores only the second click of a double-click on a choice", async () => {
+      await submitCode(1, 10);
+      for (const id of ["favorites-sync-use-cloud", "favorites-sync-combine"]) {
+        fireEvent.click(document.getElementById(id)!, { detail: 2 });
+      }
+      expect(h.connectSyncCode).not.toHaveBeenCalled();
+      expect(h.combineSyncCode).not.toHaveBeenCalled();
+      // Keyboard activation reports a click count of 0.
+      fireEvent.click(document.getElementById("favorites-sync-use-cloud")!, { detail: 0 });
+      expect(h.connectSyncCode).toHaveBeenCalledOnce();
     });
 
     it("states how many favorites fit", async () => {

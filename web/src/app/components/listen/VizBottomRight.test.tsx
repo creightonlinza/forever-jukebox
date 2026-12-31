@@ -180,14 +180,12 @@ describe("VizBottomRight", () => {
           tracks: [
             {
               id: "a",
-              sourceType: "youtube",
               title: "A",
               artist: "",
               duration: null,
             },
             {
               id: "b",
-              sourceType: "youtube",
               title: "B",
               artist: "",
               duration: null,

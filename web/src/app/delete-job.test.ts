@@ -20,11 +20,10 @@ const initialStoreState = useAppStore.getState();
 
 function favorite(id: string): FavoriteTrack {
   return {
-    uniqueSongId: id,
+    jobId: id,
     title: id,
     artist: "",
     duration: null,
-    sourceType: "youtube",
   };
 }
 

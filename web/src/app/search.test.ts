@@ -161,7 +161,7 @@ describe("search flows", () => {
       useAppStore.setState({
         activeTabId: "play",
         favorites: [
-          { uniqueSongId: jobId, title: "Song", artist: "Artist", duration: null, sourceType: "youtube", tuningParams: "jb=1" },
+          { jobId, title: "Song", artist: "Artist", duration: null, tuningParams: "jb=1" },
         ],
       });
 
@@ -340,14 +340,14 @@ describe("search flows", () => {
       useAppStore.setState({
         ...filledSearch,
         favorites: [
-          { uniqueSongId: "job-1", title: "Song", artist: "Artist", duration: 200, sourceType: "soundcloud", tuningParams: "jb=1" },
+          { jobId: "job-1", title: "Song", artist: "Artist", duration: 200, tuningParams: "jb=1" },
         ],
       });
 
-      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: "job-1", sourceProvider: "soundcloud" });
+      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: "job-1" });
 
       expect(addToPlaylist).toHaveBeenCalledWith(
-        { id: "job-1", sourceType: "soundcloud", title: "Song", artist: "Artist", duration: 200, tuningParams: "jb=1" },
+        { id: "job-1", title: "Song", artist: "Artist", duration: 200, tuningParams: "jb=1" },
         "search",
       );
       expect(useAppStore.getState().searchQuery).toBe("song");
@@ -363,7 +363,7 @@ describe("search flows", () => {
         { id: "yt-match", title: "Match", duration: 200 },
       ]);
 
-      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: null, sourceProvider: null });
+      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: null });
 
       await vi.waitFor(() => expect(useAppStore.getState().searchResults.kind).toBe("youtube"));
       expect(api.searchYoutube).toHaveBeenCalledWith("Artist - Song", 200);
@@ -375,7 +375,7 @@ describe("search flows", () => {
       setSearchRuntime(createContext(), createDeps());
       (api.searchYoutube as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("blocked"));
 
-      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: null, sourceProvider: null });
+      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: null });
 
       await vi.waitFor(() => {
         const results = useAppStore.getState().searchResults;
@@ -388,7 +388,7 @@ describe("search flows", () => {
       setSearchRuntime(createContext(), deps);
       useAppStore.setState({ appConfig: { max_track_length: 1 } as never });
 
-      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: "job-1", sourceProvider: null });
+      addSpotify({ name: "Song", artist: "Artist", duration: 200, jobId: "job-1" });
       addYoutube({ youtubeId: "yt-1", name: "Song", artist: "Artist", duration: 200 });
 
       expect(addToPlaylist).not.toHaveBeenCalled();
@@ -403,7 +403,7 @@ describe("search flows", () => {
       addYoutube({ youtubeId: "yt-1", name: "Song", artist: "Artist", duration: 200 });
 
       expect(addToPlaylist).toHaveBeenCalledWith(
-        { id: "yt-1", sourceType: "youtube", title: "Song", artist: "Artist", duration: 200, queued: true },
+        { id: "yt-1", title: "Song", artist: "Artist", duration: 200, queued: true },
         "search",
       );
       expect(useAppStore.getState().searchQuery).toBe("");

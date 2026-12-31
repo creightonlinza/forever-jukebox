@@ -36,9 +36,7 @@ import {
   activatePlaylistTrack,
   emptyPlaylist,
   isPlaylistActive,
-  normalizePlaylistSourceType,
   PLAYLIST_MAX_TRACKS,
-  playlistTrackKey,
   replaceActivePlaylistTrack,
   replacedPlaylistTrackTitle,
   savePlaylist,
@@ -186,7 +184,6 @@ export function resetForNewTrack(
   useAppStore.setState({ audioLoadInFlight: false });
   useAppStore.setState({ lastJobId: null });
   useAppStore.setState({ lastTrackId: null });
-  useAppStore.setState({ lastSourceProvider: null });
   useAppStore.setState({ lastPlayCountedJobId: null });
   updateVizVisibility();
   useAppStore.setState({ playTimerMs: 0 });
@@ -517,17 +514,16 @@ function adoptQueuedPlaylistJob(
   const jobId = response?.id;
   const playlist = useAppStore.getState().playlist;
   const active = isPlaylistActive(playlist) ? playlist.tracks[playlist.currentIndex] : null;
-  if (!jobId || !active || playlistTrackKey(active) !== playlistTrackKey(track)) {
+  if (!jobId || !active || active.id !== track.id) {
     return;
   }
   const adopted = {
     ...withoutQueued(active),
     id: jobId,
-    sourceType: normalizePlaylistSourceType(response.source_provider),
   };
   // An entry for the same job is merged into this one: keep its stored tuning and mode.
   const existing = playlist.tracks.find(
-    (candidate) => playlistTrackKey(candidate) === playlistTrackKey(adopted),
+    (candidate) => candidate.id === jobId,
   );
   const tuningParams = existing
     ? (existing.tuningParams ?? null)
@@ -617,9 +613,6 @@ function normalizeTrackIdentityFromResponse(
   const previousTrackId = useAppStore.getState().lastTrackId;
   useAppStore.setState({ lastJobId: response.id });
   useAppStore.setState({ lastTrackId: response.id });
-  if (typeof response.source_provider === "string") {
-    useAppStore.setState({ lastSourceProvider: response.source_provider });
-  }
   if (previousTrackId !== response.id) {
     deps.onTrackChange?.(response.id);
     const { navigateToTrackWithState, tuningParams, playMode } = useAppStore.getState();
@@ -648,7 +641,6 @@ async function loadTrack(
   useAppStore.setState({
     lastJobId: queuedTrack ? null : trackId,
     lastTrackId: trackId,
-    lastSourceProvider: options?.selectedTrack?.sourceType ?? null,
   });
   deps.onTrackChange?.(trackId);
   const generation = getLoadGeneration();
@@ -815,7 +807,6 @@ function playlistTrackFromJobId(
 ): PlaylistTrack {
   return {
     id: jobId,
-    sourceType: "upload",
     title: i18n.t("common.untitled"),
     artist: "",
     duration: null,
@@ -835,7 +826,6 @@ function syncActivePlaylistTrackFromLoaded() {
   }
   const {
     lastTrackId,
-    lastSourceProvider,
     trackTitle,
     trackArtist,
     trackDurationSec,
@@ -845,9 +835,6 @@ function syncActivePlaylistTrackFromLoaded() {
     playlist: replaceActivePlaylistTrack(useAppStore.getState().playlist, {
       ...track,
       id: lastTrackId ?? track.id,
-      sourceType: normalizePlaylistSourceType(
-        lastSourceProvider ?? track.sourceType,
-      ),
       title: trackTitle || track.title || i18n.t("common.untitled"),
       artist: trackArtist || track.artist || "",
       duration: trackDurationSec,

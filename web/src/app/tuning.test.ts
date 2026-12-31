@@ -376,7 +376,7 @@ describe("tuning params", () => {
   });
 
   describe("committing an edit", () => {
-    const entry = { id: "job-a", sourceType: "youtube" as const, title: "A", artist: "", duration: null };
+    const entry = { id: "job-a", title: "A", artist: "", duration: null };
     const next = { ...entry, id: "job-b", tuningParams: "thresh=50" };
 
     it.each([[true, "jb=1"], [false, undefined]])("saves it to the loaded entry (jb: %s)", (justBackwards, saved) => {

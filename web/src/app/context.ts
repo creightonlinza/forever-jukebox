@@ -42,7 +42,6 @@ export type AppState = {
   analysisPollInFlight: boolean;
   lastJobId: string | null;
   lastTrackId: string | null;
-  lastSourceProvider: string | null;
   pendingAutoFavoriteId: string | null;
   lastPlayCountedJobId: string | null;
   shiftBranching: boolean;

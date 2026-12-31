@@ -64,7 +64,6 @@ describe("PlayMenu", () => {
         favoriteToggleBusy: false,
         lastTrackId: "track1",
         lastJobId: "job1",
-        lastSourceProvider: null,
         appConfig: {
           allow_user_upload: false,
           allow_user_url: false,
@@ -132,11 +131,10 @@ describe("PlayMenu", () => {
       useAppStore.setState({
         favorites: [
           {
-            uniqueSongId: "track1",
+            jobId: "track1",
             title: "Song",
             artist: "Artist",
             duration: null,
-            sourceType: "youtube",
           },
         ],
       });

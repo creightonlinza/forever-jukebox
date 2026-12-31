@@ -95,8 +95,8 @@ describe("routing", () => {
 
   describe("a mode-only listen link", () => {
     const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
-    const entry = { id: jobId, sourceType: "youtube" as const, title: "", artist: "", duration: null };
-    const saved = { uniqueSongId: jobId, sourceType: "youtube" as const, title: "", artist: "", duration: null, tuningParams: "jb=1" };
+    const entry = { id: jobId, title: "", artist: "", duration: null };
+    const saved = { jobId, title: "", artist: "", duration: null, tuningParams: "jb=1" };
 
     async function openLink() {
       setWindowUrl(`http://localhost/listen/${jobId}?mode=autocanonizer`);

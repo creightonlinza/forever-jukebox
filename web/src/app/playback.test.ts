@@ -1276,7 +1276,7 @@ describe("playback tuning", () => {
   });
 
   describe("switching play mode", () => {
-    const entry = { id: "job123", sourceType: "youtube" as const, title: "Song", artist: "", duration: null };
+    const entry = { id: "job123", title: "Song", artist: "", duration: null };
     const response: AnalysisComplete = {
       status: "complete",
       id: "job123",
@@ -2054,7 +2054,7 @@ describe("playback branch shortcuts", () => {
       analysisLoaded: true,
       lastTrackId: "job123",
       playlist: {
-        tracks: [{ id: "job123", sourceType: "youtube", title: "A", artist: "", duration: null }],
+        tracks: [{ id: "job123", title: "A", artist: "", duration: null }],
         currentIndex: 0,
       },
     });
@@ -2593,7 +2593,6 @@ describe("playback loading", () => {
 
     expect(useAppStore.getState().lastTrackId).toBe(jobId);
     expect(useAppStore.getState().lastJobId).toBe(jobId);
-    expect(useAppStore.getState().lastSourceProvider).toBeNull();
     expect(setActiveTab).toHaveBeenCalledTimes(1);
     expect(setActiveTab).toHaveBeenCalledWith("play");
     expect(deps.onTrackChange).toHaveBeenCalledWith(jobId);
@@ -2733,14 +2732,12 @@ describe("playback loading", () => {
       tracks: [
         {
           id: "first",
-          sourceType: "youtube",
           title: "First",
           artist: "",
           duration: null,
         },
         {
           id: "sc-123",
-          sourceType: "soundcloud",
           title: "SoundCloud Track",
           artist: "",
           duration: null,
@@ -2767,14 +2764,12 @@ describe("playback loading", () => {
       tracks: [
         {
           id: "saved-a",
-          sourceType: "youtube",
           title: "Saved A",
           artist: "",
           duration: null,
         },
         {
           id: "saved-b",
-          sourceType: "youtube",
           title: "Saved B",
           artist: "",
           duration: null,
@@ -2806,7 +2801,6 @@ describe("playback loading", () => {
       playlist: {
       tracks: Array.from({ length: PLAYLIST_MAX_TRACKS }, (_, index) => ({
         id: `saved-${index}`,
-        sourceType: "youtube" as const,
         title: `Saved ${index}`,
         artist: "",
         duration: null,
@@ -2836,14 +2830,12 @@ describe("playback loading", () => {
       tracks: [
         {
           id: "current",
-          sourceType: "youtube",
           title: "Current",
           artist: "",
           duration: null,
         },
         {
           id: "next",
-          sourceType: "youtube",
           title: "Next",
           artist: "",
           duration: null,
@@ -2857,7 +2849,6 @@ describe("playback loading", () => {
     await loadTrackByJobId(context, deps, "outside", {
       selectedTrack: {
         id: "outside",
-        sourceType: "youtube",
         title: "Outside",
         artist: "",
         duration: null,
@@ -2880,14 +2871,12 @@ describe("playback loading", () => {
       tracks: [
         {
           id: "saved-a",
-          sourceType: "youtube",
           title: "Saved A",
           artist: "",
           duration: null,
         },
         {
           id: "saved-b",
-          sourceType: "youtube",
           title: "Saved B",
           artist: "",
           duration: null,
@@ -2927,7 +2916,6 @@ describe("playback loading", () => {
         tracks: [
           {
             id: "solo",
-            sourceType: "youtube",
             title: "Solo",
             artist: "",
             duration: null,

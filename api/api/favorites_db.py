@@ -117,7 +117,7 @@ def _favorite_is_live(item: Any, live_job_ids: set[str]) -> bool:
     """Entries without a readable job id are left alone."""
     if not isinstance(item, dict):
         return True
-    job_id = item.get("uniqueSongId")
+    job_id = item.get("jobId") or item.get("uniqueSongId")
     if not job_id:
         return True
     return job_id in live_job_ids

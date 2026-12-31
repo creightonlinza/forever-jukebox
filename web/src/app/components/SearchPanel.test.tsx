@@ -115,14 +115,12 @@ describe("SearchPanel", () => {
       artist: "Artist",
       duration: 200,
       jobId: "job-1",
-      sourceProvider: "soundcloud",
     });
     expect(h.addSpotify).toHaveBeenNthCalledWith(2, {
       name: "Other",
       artist: "Artist",
       duration: 180,
       jobId: null,
-      sourceProvider: null,
     });
     expect(h.selectSpotify).not.toHaveBeenCalled();
   });

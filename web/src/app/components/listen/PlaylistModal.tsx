@@ -13,7 +13,6 @@ import {
   removePlaylistIndex,
   selectPlaylistIndex,
 } from "../../playlist-actions";
-import { playlistTrackKey } from "../../playlist";
 import { Modal } from "@forever-jukebox/shared/ui/Modal";
 import { useTranslation } from "react-i18next";
 
@@ -142,7 +141,7 @@ export function PlaylistModal() {
     }
     pendingFocusKey.current = null;
     const index = playlist.tracks.findIndex(
-      (track) => playlistTrackKey(track) === key,
+      (track) => track.id === key,
     );
     listRef.current?.children[index]
       ?.querySelector<HTMLButtonElement>(".playlist-drag-handle")
@@ -255,7 +254,7 @@ export function PlaylistModal() {
             >
               {playlist.tracks.map((track, index) => {
                 const isCurrent = index === playlist.currentIndex;
-                const key = playlistTrackKey(track);
+                const key = track.id;
                 const title = track.title || t("common.track");
                 const isDragged = drag?.from === index;
                 const classes = ["playlist-item"];

@@ -27,7 +27,7 @@ import {
   type FavoriteTrack,
   type FavoritesDisplaySort,
 } from "../favorites";
-import { normalizePlaylistSourceType, type PlaylistTrack } from "../playlist";
+import type { PlaylistTrack } from "../playlist";
 import { Modal, ModalHeader } from "@forever-jukebox/shared/ui/Modal";
 import {
   useAppStore,
@@ -178,9 +178,6 @@ function SongList({
           typeof item.title === "string" ? item.title : t("common.untitled");
         const artist = typeof item.artist === "string" ? item.artist : "";
         const jobId = typeof item.id === "string" ? item.id : "";
-        const sourceProvider =
-          typeof item.source_provider === "string" ? item.source_provider : "";
-        const sourceType = normalizePlaylistSourceType(sourceProvider);
         const listenId = jobId;
         const label = artist ? `${title} — ${artist}` : title;
         const key = topSongKey(item, label);
@@ -189,7 +186,6 @@ function SongList({
         }
         const playlistTrack: PlaylistTrack = {
           id: jobId || listenId,
-          sourceType,
           title,
           artist,
           duration: null,
@@ -201,7 +197,6 @@ function SongList({
               href={pathForTrack(listenId, playlistTrack.tuningParams, playMode)}
               data-track-id={listenId}
               data-playlist-id={playlistTrack.id}
-              data-source-type={sourceType}
               data-track-title={title}
               data-track-artist={artist}
               onClick={(event) => {
@@ -327,7 +322,6 @@ function ReportedList({
           : reportedDate.toLocaleDateString();
         const playlistTrack: PlaylistTrack = {
           id: item.id,
-          sourceType: normalizePlaylistSourceType(item.source_provider ?? ""),
           title,
           artist,
           duration: null,
@@ -393,10 +387,10 @@ function FavoritesList({ query }: { query: string }) {
   const select = (item: FavoriteTrack) => {
     trackEvent("select_track", {
       ui_source: "favorites",
-      track_id: item.uniqueSongId,
+      track_id: item.jobId,
       track_title: item.title,
     });
-    selectFavorite(item.uniqueSongId, item.sourceType ?? "youtube");
+    selectFavorite(item.jobId);
   };
 
   const trimmedQuery = query.trim();
@@ -454,7 +448,6 @@ function FavoritesList({ query }: { query: string }) {
       </thead>
       <tbody>
         {sortFavoritesForDisplay(visibleFavorites, sort).map((item) => {
-          const sourceType = item.sourceType ?? "youtube";
           const titleText = item.title || t("common.untitled");
           const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
             const target = event.target as HTMLElement | null;
@@ -478,24 +471,22 @@ function FavoritesList({ query }: { query: string }) {
           };
           return (
             <tr
-              key={item.uniqueSongId}
+              key={item.jobId}
               className="favorite-row"
               tabIndex={0}
-              data-favorite-id={item.uniqueSongId}
-              data-source-type={sourceType}
+              data-favorite-id={item.jobId}
               onClick={handleRowClick}
               onKeyDown={handleRowKeydown}
             >
               <td className="favorite-title-cell">
                 <a
                   href={urlForTrack(
-                    item.uniqueSongId,
+                    item.jobId,
                     window.location.href,
                     item.tuningParams,
                     item.playMode,
                   )}
-                  data-favorite-id={item.uniqueSongId}
-                  data-source-type={sourceType}
+                  data-favorite-id={item.jobId}
                   onClick={(event) => {
                     if (isModifiedClick(event)) {
                       return;
@@ -514,20 +505,18 @@ function FavoritesList({ query }: { query: string }) {
               <td className="favorite-remove-cell">
                 <PlaylistAddButton
                   title={item.title}
-                  onAdd={() =>
-                    addToPlaylist(favoriteToPlaylistTrack(item, sourceType), "favorites")
-                  }
+                  onAdd={() => addToPlaylist(favoriteToPlaylistTrack(item), "favorites")}
                 />
                 <button
                   type="button"
                   className="favorite-remove"
                   aria-label={t("favorites.removeNamed", { title: titleText })}
                   title={t("favorites.removeNamed", { title: titleText })}
-                  data-favorite-id={item.uniqueSongId}
+                  data-favorite-id={item.jobId}
                   onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
-                    removeFavoriteWithToast(item.uniqueSongId);
+                    removeFavoriteWithToast(item.jobId);
                   }}
                 >
                   <span
@@ -557,6 +546,15 @@ function syncChoiceHint({ localOnly, room }: SyncCodePreview) {
       ? i18n.t("favorites.combineRoom", { room })
       : i18n.t("favorites.cloudFull");
   return `${summary} ${limit}`;
+}
+
+// Skips the second half of a double-click on the button shown before.
+function onSingleClick(action: () => void) {
+  return (event: MouseEvent) => {
+    if (event.detail <= 1) {
+      action();
+    }
+  };
 }
 
 function FavoritesSyncEnterModal({
@@ -737,7 +735,7 @@ function FavoritesSyncEnterModal({
               type="button"
               className="danger-button"
               disabled={busy}
-              onClick={() => handleUseCloud(preview)}
+              onClick={onSingleClick(() => handleUseCloud(preview))}
             >
               {t("favorites.useCloudOnly")}
             </button>
@@ -746,7 +744,7 @@ function FavoritesSyncEnterModal({
                 id="favorites-sync-combine"
                 type="button"
                 disabled={busy}
-                onClick={() => handleCombine(preview)}
+                onClick={onSingleClick(() => handleCombine(preview))}
               >
                 {t("favorites.combineBoth")}
               </button>

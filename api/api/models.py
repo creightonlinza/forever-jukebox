@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, computed_field, field_validator
 from typing import Literal
 
 from .utils import clean_track_text
@@ -186,11 +186,13 @@ class AppConfigResponse(BaseModel):
 
 
 class FavoriteTrack(BaseModel):
-    uniqueSongId: str = Field(max_length=FAVORITE_ID_MAX_LENGTH)
+    jobId: str = Field(
+        max_length=FAVORITE_ID_MAX_LENGTH,
+        validation_alias=AliasChoices("jobId", "uniqueSongId"),
+    )
     title: str
     artist: str
     duration: float | None = None
-    sourceType: Literal["youtube", "soundcloud", "bandcamp", "upload"] | None = None
     # Opaque URL-param string holding all tuning (jb, thresh, bp, am, ab, ...).
     tuningParams: str | None = None
     # Play mode the track was favorited in; absent/None on legacy favorites,
@@ -203,6 +205,12 @@ class FavoriteTrack(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     _clean = field_validator("title", "artist", mode="before")(clean_track_text)
+
+    # Installed Android versions require the job id under this name.
+    @computed_field
+    @property
+    def uniqueSongId(self) -> str:
+        return self.jobId
 
 
 class FavoritesSyncRequest(BaseModel):

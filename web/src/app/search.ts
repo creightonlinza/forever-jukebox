@@ -9,7 +9,7 @@ import {
   type AnalysisComplete,
 } from "./api";
 import { PENDING_STEP, type ToastOptions } from "./ui";
-import { normalizePlaylistSourceType, type PlaylistTrack } from "./playlist";
+import type { PlaylistTrack } from "./playlist";
 import { addToPlaylist } from "./playlist-actions";
 import {
   isAnalysisComplete,
@@ -111,7 +111,6 @@ export async function startYoutubeAnalysisFlow(
   deps.setActiveTab("play");
   deps.setLoadingStep(PENDING_STEP);
   useAppStore.setState({ lastTrackId: youtubeId });
-  useAppStore.setState({ lastSourceProvider: "youtube" });
   deps.onTrackChange?.(youtubeId);
   deps.navigateToTab("play");
   const payload = { youtube_id: youtubeId, title, artist };
@@ -127,7 +126,6 @@ export async function startYoutubeAnalysisFlow(
   useAppStore.setState({ tuningParams });
   deps.onNormalTrackSelected?.({
     id: jobId,
-    sourceType: "youtube",
     title,
     artist,
     duration: null,
@@ -135,7 +133,6 @@ export async function startYoutubeAnalysisFlow(
   });
   useAppStore.setState({ lastTrackId: jobId });
   useAppStore.setState({ lastJobId: jobId });
-  useAppStore.setState({ lastSourceProvider: response.source_provider ?? "youtube" });
   deps.onTrackChange?.(jobId);
   // A user who left Listen stays where they are; returning to Listen shows the job URL.
   if (useAppStore.getState().activeTabId === "play") {
@@ -209,19 +206,9 @@ export async function tryLoadExistingTrackByName(
       return false;
     }
     const jobId = response.id;
-    if (typeof response.source_provider === "string") {
-      useAppStore.setState({ lastSourceProvider: response.source_provider });
-    }
-    const sourceType =
-      response.source_provider === "soundcloud" ||
-      response.source_provider === "bandcamp" ||
-      response.source_provider === "upload"
-        ? response.source_provider
-        : "youtube";
     const tuningParams = favoriteTuningParams(useAppStore.getState().favorites, jobId);
     deps.onNormalTrackSelected?.({
       id: jobId,
-      sourceType,
       title,
       artist,
       duration: null,
@@ -395,10 +382,9 @@ function addSpotifyMatch(
     artist: string;
     duration: number;
     jobId: string | null;
-    sourceProvider: string | null;
   },
 ) {
-  const { name, artist, duration, jobId, sourceProvider } = selection;
+  const { name, artist, duration, jobId } = selection;
   if (!name || !isTrackLengthAllowed(deps, duration)) {
     return;
   }
@@ -406,7 +392,6 @@ function addSpotifyMatch(
     addToPlaylist(
       {
         id: jobId,
-        sourceType: normalizePlaylistSourceType(sourceProvider),
         title: name,
         artist,
         duration: Number.isFinite(duration) ? duration : null,
@@ -442,7 +427,6 @@ function addYoutubeMatch(
   const added = addToPlaylist(
     {
       id: youtubeId,
-      sourceType: "youtube",
       title: name,
       artist,
       duration: Number.isFinite(duration) ? duration : null,
@@ -500,7 +484,6 @@ export function addSpotify(selection: {
   artist: string;
   duration: number;
   jobId: string | null;
-  sourceProvider: string | null;
 }): void {
   if (!searchContext || !searchDeps) {
     return;

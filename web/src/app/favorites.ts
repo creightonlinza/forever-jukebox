@@ -4,15 +4,20 @@ import i18n from "./i18n";
 import { isLikelyJobId } from "./identity";
 
 export type FavoriteTrack = {
-  uniqueSongId: string;
+  jobId: string;
   title: string;
   artist: string;
   duration: number | null;
-  sourceType: "youtube" | "soundcloud" | "bandcamp" | "upload";
   tuningParams?: string | null;
   // Play mode the track was favorited in. Absent on favorites that predate
   // autocanonizer support, which are therefore treated as jukebox.
   playMode?: PlayMode;
+};
+
+// Saved lists can hold the job id under its legacy name, and a source type.
+type StoredFavorite = FavoriteTrack & {
+  uniqueSongId?: string;
+  sourceType?: string;
 };
 
 export type FavoritesDisplaySort = {
@@ -38,12 +43,18 @@ export function loadFavorites(): FavoriteTrack[] {
     return [];
   }
   try {
-    const parsed = JSON.parse(raw) as FavoriteTrack[];
+    const parsed = JSON.parse(raw) as StoredFavorite[];
     if (!Array.isArray(parsed)) {
       return [];
     }
     return sortFavorites(
-      parsed.filter((item) => isLikelyJobId(item?.uniqueSongId)),
+      parsed
+        .filter(Boolean)
+        .map(({ uniqueSongId, sourceType: _sourceType, ...item }) => ({
+          ...item,
+          jobId: item.jobId ?? uniqueSongId,
+        }))
+        .filter((item) => isLikelyJobId(item.jobId)),
     ).slice(0, maxFavorites());
   } catch {
     return [];
@@ -55,8 +66,8 @@ export function saveFavorites(items: FavoriteTrack[]) {
   localStorage.setItem(FAVORITES_KEY, payload);
 }
 
-export function isFavorite(items: FavoriteTrack[], uniqueSongId: string) {
-  return items.some((item) => item.uniqueSongId === uniqueSongId);
+export function isFavorite(items: FavoriteTrack[], jobId: string) {
+  return items.some((item) => item.jobId === jobId);
 }
 
 export function addFavorite(
@@ -64,7 +75,7 @@ export function addFavorite(
   track: FavoriteTrack
 ): { favorites: FavoriteTrack[]; status: "added" | "duplicate" | "limit" } {
   const normalizedTrack = { ...track };
-  if (isFavorite(items, normalizedTrack.uniqueSongId)) {
+  if (isFavorite(items, normalizedTrack.jobId)) {
     return { favorites: items, status: "duplicate" };
   }
   if (items.length >= maxFavorites()) {
@@ -74,8 +85,8 @@ export function addFavorite(
   return { favorites: next, status: "added" };
 }
 
-export function removeFavorite(items: FavoriteTrack[], uniqueSongId: string) {
-  const next = items.filter((item) => item.uniqueSongId !== uniqueSongId);
+export function removeFavorite(items: FavoriteTrack[], jobId: string) {
+  const next = items.filter((item) => item.jobId !== jobId);
   return sortFavorites(next);
 }
 
@@ -85,7 +96,7 @@ export function filterFavorites(items: FavoriteTrack[], query: string) {
     return items;
   }
   return items.filter((item) =>
-    [item.title, item.artist, item.uniqueSongId, item.sourceType].some((value) =>
+    [item.title, item.artist, item.jobId].some((value) =>
       (value ?? "").toLowerCase().includes(normalizedQuery),
     ),
   );
@@ -111,17 +122,17 @@ export function sortFavoritesForDisplay(
     if (secondary !== 0) {
       return secondary;
     }
-    return a.uniqueSongId.localeCompare(b.uniqueSongId);
+    return a.jobId.localeCompare(b.jobId);
   });
 }
 
 export function sortFavorites(items: FavoriteTrack[]) {
   const seen = new Set<string>();
   const deduped = items.filter((item) => {
-    if (!item?.uniqueSongId || seen.has(item.uniqueSongId)) {
+    if (!item?.jobId || seen.has(item.jobId)) {
       return false;
     }
-    seen.add(item.uniqueSongId);
+    seen.add(item.jobId);
     return true;
   });
   return deduped.sort((a, b) => {
@@ -180,13 +191,9 @@ export function storedPlayMode(playMode: PlayMode): PlayMode | undefined {
   return playMode === "jukebox" ? undefined : playMode;
 }
 
-export function favoriteToPlaylistTrack(
-  item: FavoriteTrack,
-  sourceType: FavoriteTrack["sourceType"],
-): PlaylistTrack {
+export function favoriteToPlaylistTrack(item: FavoriteTrack): PlaylistTrack {
   return {
-    id: item.uniqueSongId,
-    sourceType,
+    id: item.jobId,
     title: item.title || i18n.t("common.untitled"),
     artist: item.artist || "",
     duration: item.duration,
@@ -200,6 +207,6 @@ export function favoriteTuningParams(
   favorites: FavoriteTrack[],
   jobId: string,
 ): string | null {
-  const favorite = favorites.find((item) => item.uniqueSongId === jobId);
+  const favorite = favorites.find((item) => item.jobId === jobId);
   return favorite?.tuningParams ?? null;
 }

@@ -32,11 +32,10 @@ function seedFavorites(page: Page, ids: string[]) {
       "fj-favorites",
       JSON.stringify(
         songIds.map((id, i) => ({
-          uniqueSongId: id,
+          jobId: id,
           title: `Seeded ${i}`,
           artist: "Tester",
           duration: 100,
-          sourceType: "youtube",
           tuningParams: null,
         })),
       ),

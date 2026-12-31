@@ -111,7 +111,6 @@ function setupFavorites(favorites: FavoriteTrack[]) {
     favorites,
     lastTrackId: "a3f3c0dc73c6476c9db95c227f9206f2",
     lastJobId: "a3f3c0dc73c6476c9db95c227f9206f2",
-    lastSourceProvider: "youtube",
     trackTitle: "Song",
     trackArtist: "Artist",
     trackDurationSec: 123,
@@ -120,11 +119,10 @@ function setupFavorites(favorites: FavoriteTrack[]) {
 
 function favorite(id: string): FavoriteTrack {
   return {
-    uniqueSongId: id,
+    jobId: id,
     title: id,
     artist: "",
     duration: null,
-    sourceType: "youtube",
   };
 }
 
@@ -193,9 +191,9 @@ describe("favorites actions", () => {
     // The second sync must carry B (queued add survived the later remove-A);
     // pre-fix the third edit replaced the second and B was lost.
     expect(updateCalls).toHaveLength(2);
-    const ids = updateCalls[1].map((item) => item.uniqueSongId);
-    expect(ids).toContain(b.uniqueSongId);
-    expect(ids).not.toContain(a.uniqueSongId);
+    const ids = updateCalls[1].map((item) => item.jobId);
+    expect(ids).toContain(b.jobId);
+    expect(ids).not.toContain(a.jobId);
   });
 
   function enableSync() {
@@ -267,7 +265,7 @@ describe("favorites actions", () => {
     const localB = favorite("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2");
     const cloudShared = { ...shared, tuningParams: "thresh=45" };
     const ids = (items: FavoriteTrack[]) =>
-      items.map((item) => item.uniqueSongId).sort();
+      items.map((item) => item.jobId).sort();
 
     beforeEach(() => {
       vi.mocked(fetchFavoritesSync).mockResolvedValue([cloudShared, cloudOnly]);
@@ -294,7 +292,7 @@ describe("favorites actions", () => {
       const { favorites, favoritesSyncCode } = useAppStore.getState();
       expect(ids(favorites)).toEqual(ids(pushed));
       expect(
-        favorites.find((item) => item.uniqueSongId === shared.uniqueSongId)
+        favorites.find((item) => item.jobId === shared.jobId)
           ?.tuningParams,
       ).toBe("thresh=45");
       expect(favoritesSyncCode).toBe("code");
@@ -344,9 +342,9 @@ describe("favorites actions", () => {
       });
       await combineSyncCode(shown);
       await flushMicrotasks();
-      expect(ids(useAppStore.getState().favorites)).toContain(late.uniqueSongId);
+      expect(ids(useAppStore.getState().favorites)).toContain(late.jobId);
       const lastPush = vi.mocked(updateFavoritesSync).mock.lastCall![1];
-      expect(ids(lastPush)).toContain(late.uniqueSongId);
+      expect(ids(lastPush)).toContain(late.jobId);
     });
 
     it("changes nothing on the device when the update fails", async () => {
@@ -421,8 +419,8 @@ describe("favorites actions", () => {
     await flushMicrotasks();
 
     expect(updateCalls).toHaveLength(1);
-    expect(updateCalls[0].map((item) => item.uniqueSongId)).toEqual([
-      a.uniqueSongId,
+    expect(updateCalls[0].map((item) => item.jobId)).toEqual([
+      a.jobId,
     ]);
     expect(useAppStore.getState().favorites).toHaveLength(1);
   });
@@ -457,7 +455,7 @@ describe("favorites actions", () => {
 
     expect(updateCalls).toHaveLength(2);
     const pushedB = updateCalls[1].filter(
-      (item) => item.uniqueSongId === b.uniqueSongId,
+      (item) => item.jobId === b.jobId,
     );
     expect(pushedB).toHaveLength(1);
     expect(pushedB[0].tuningParams).toBe("jb=1");
@@ -481,7 +479,7 @@ describe("favorites actions", () => {
 
     const favorites = useAppStore.getState().favorites;
     expect(favorites).toHaveLength(1);
-    expect(favorites[0].uniqueSongId).toBe(tuned.uniqueSongId);
+    expect(favorites[0].jobId).toBe(tuned.jobId);
     expect(favorites[0].tuningParams).toBe("thresh=45");
   });
 
@@ -561,7 +559,7 @@ describe("favorites actions", () => {
         },
       );
 
-      selectFavorite(missing.uniqueSongId, "youtube");
+      selectFavorite(missing.jobId);
 
       expect(useAppStore.getState().favorites).toEqual([kept]);
     });
@@ -578,7 +576,7 @@ describe("favorites actions", () => {
         playMode: "autocanonizer",
       });
 
-      selectFavorite(tuned.uniqueSongId, "youtube");
+      selectFavorite(tuned.jobId);
 
       expect(useAppStore.getState().tuningParams).toBe("jb=1");
     });

@@ -25,7 +25,7 @@ test.describe("favorites", () => {
       JSON.parse(localStorage.getItem("fj-favorites") ?? "[]"),
     );
     expect(stored).toHaveLength(1);
-    expect(stored[0].uniqueSongId).toBe(trackId);
+    expect(stored[0].jobId).toBe(trackId);
 
     // listed under Favorites with sortable headers
     await page.locator('[data-tab-button="top"]').click();
@@ -266,11 +266,10 @@ test.describe("favorites sync", () => {
     page,
   }) => {
     const track = (digit: string, title: string) => ({
-      uniqueSongId: digit.repeat(32),
+      jobId: digit.repeat(32),
       title,
       artist: "Artist",
       duration: 60,
-      sourceType: "youtube",
     });
     const local = [track("a", "Local")];
     const cloud = [track("b", "Cloud")];

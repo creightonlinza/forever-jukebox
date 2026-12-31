@@ -215,7 +215,7 @@ export function PlayMenu() {
   useMarquee(titleRef, displayTitle);
 
   const currentTrackId = lastTrackId ?? lastJobId;
-  const currentFavorite = favorites.find((item) => item.uniqueSongId === currentTrackId);
+  const currentFavorite = favorites.find((item) => item.jobId === currentTrackId);
   const favoriteActive = Boolean(currentFavorite);
   const favoriteDrifted = useMemo(() => {
     // Bail before touching the runtime context so render is safe when the

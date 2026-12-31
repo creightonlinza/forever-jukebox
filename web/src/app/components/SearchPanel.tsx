@@ -162,7 +162,6 @@ function SearchResults() {
                         artist,
                         duration,
                         jobId: item.job_id ?? null,
-                        sourceProvider: item.source_provider ?? null,
                       })
                     }
                   />

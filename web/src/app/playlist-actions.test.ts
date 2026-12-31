@@ -61,10 +61,9 @@ function setLocalStorage() {
   } as Storage;
 }
 
-function track(id: string, sourceType: PlaylistTrack["sourceType"] = "youtube") {
+function track(id: string) {
   return {
     id,
-    sourceType,
     title: `Track ${id}`,
     artist: "Artist",
     duration: null,
@@ -101,7 +100,6 @@ describe("playlist handlers", () => {
   it("adds with current track and reports duplicate/full toasts", () => {
     createDeps({
       lastTrackId: "current",
-      lastSourceProvider: "youtube",
       trackTitle: "Current",
     } as Partial<AppState>);
     addToPlaylist(track("next"), "top");
@@ -141,21 +139,18 @@ describe("playlist handlers", () => {
     createDeps({
       lastTrackId: null,
       lastJobId: jobId,
-      lastSourceProvider: "upload",
       trackTitle: "Upload",
     } as Partial<AppState>);
     addToPlaylist(track("next"), "top");
 
     expect(useAppStore.getState().playlist.tracks[0]).toMatchObject({
       id: jobId,
-      sourceType: "upload",
     });
   });
 
   it("shows an invalid message for malformed playlist tracks", () => {
     createDeps({
       lastTrackId: "current",
-      lastSourceProvider: "youtube",
       trackTitle: "Current",
     } as Partial<AppState>);
     addToPlaylist({ ...track(""), id: "" }, "top");
@@ -351,7 +346,7 @@ describe("playlist handlers", () => {
 
   it("keeps tuning and mode changes on a favorited entry, not on the favorite", async () => {
     const saved = { ...track("a"), tuningParams: "jb=1", playMode: "autocanonizer" as const };
-    const favorite = { ...saved, uniqueSongId: "a" };
+    const favorite = { ...saved, jobId: "a" };
     createDeps({
       playMode: "jukebox",
       tuningParams: "thresh=50",
@@ -394,7 +389,6 @@ describe("playlist handlers", () => {
   it("adds the current track with its tuning outside jukebox mode", () => {
     createDeps({
       lastTrackId: "current",
-      lastSourceProvider: "youtube",
       playMode: "wubmachine",
       tuningParams: "jb=1",
     } as Partial<AppState>);
@@ -629,7 +623,6 @@ describe("playlist handlers", () => {
   it("reports a playlist add with its source and resulting size", () => {
     createDeps({
       lastTrackId: "current",
-      lastSourceProvider: "youtube",
       trackTitle: "Current",
     } as Partial<AppState>);
     addToPlaylist(track("next"), "favorites");
@@ -644,7 +637,6 @@ describe("playlist handlers", () => {
   it("does not report rejected playlist adds", () => {
     createDeps({
       lastTrackId: "current",
-      lastSourceProvider: "youtube",
       trackTitle: "Current",
     } as Partial<AppState>);
     addToPlaylist(track("next"), "top");

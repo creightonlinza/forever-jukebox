@@ -298,6 +298,8 @@ a:focus-visible {
 
 /* The sync dialogs render inside this row; undo its heading text style. */
 .panel-title-row .modal {
+  color: var(--text);
+  font-size: 1rem;
   letter-spacing: normal;
   text-transform: none;
 }

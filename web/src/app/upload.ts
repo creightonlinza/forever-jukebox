@@ -38,15 +38,6 @@ function maxTrackLengthMessage(minutes: number): string {
   });
 }
 
-function normalizeUploadedSourceType(
-  sourceProvider: string,
-): PlaylistTrack["sourceType"] {
-  if (sourceProvider === "soundcloud" || sourceProvider === "bandcamp") {
-    return sourceProvider;
-  }
-  return sourceProvider === "youtube" ? "youtube" : "upload";
-}
-
 async function probeAudioDurationSeconds(file: File): Promise<number | null> {
   if (typeof window === "undefined" || typeof Audio === "undefined") {
     return null;
@@ -163,7 +154,6 @@ export async function uploadAudioFile(
     }
     deps.onNormalTrackSelected?.({
       id: response.id,
-      sourceType: "upload",
       title: file.name || i18n.t("common.untitled"),
       artist: "",
       duration: null,
@@ -173,7 +163,6 @@ export async function uploadAudioFile(
     useAppStore.setState({ lastJobId: response.id });
     useAppStore.setState({ pendingAutoFavoriteId: response.id });
     useAppStore.setState({ lastTrackId: response.id });
-    useAppStore.setState({ lastSourceProvider: "upload" });
     useAppStore.setState({ audioLoaded: false });
     useAppStore.setState({ analysisLoaded: false });
     useAppStore.getState().navigateToTrackWithState(response.id, {
@@ -262,11 +251,9 @@ export async function uploadFromUrl(
       throw new Error("Upload failed");
     }
     const listenId = response.id;
-    const playlistSourceType = normalizeUploadedSourceType(sourceProvider);
     const tuningParams = favoriteTuningParams(useAppStore.getState().favorites, listenId);
     deps.onNormalTrackSelected?.({
       id: listenId,
-      sourceType: playlistSourceType,
       title: i18n.t("common.untitled"),
       artist: "",
       duration: null,
@@ -276,7 +263,6 @@ export async function uploadFromUrl(
     useAppStore.setState({ tuningParams });
     useAppStore.setState({ lastTrackId: listenId });
     useAppStore.setState({ lastJobId: response.id });
-    useAppStore.setState({ lastSourceProvider: sourceProvider });
     useAppStore.setState({ pendingAutoFavoriteId: listenId });
     onAccepted?.();
     useAppStore.getState().navigateToTrackWithState(listenId, {
