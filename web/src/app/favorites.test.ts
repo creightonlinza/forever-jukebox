@@ -7,6 +7,7 @@ import {
   filterFavorites,
   isFavorite,
   loadFavorites,
+  clearFavoritesSyncCode,
   loadFavoritesSyncCode,
   maxFavorites,
   removeFavorite,
@@ -394,5 +395,7 @@ describe("favorites", () => {
   it("handles sync code normalization", () => {
     saveFavoritesSyncCode("  AbC ");
     expect(loadFavoritesSyncCode()).toBe("abc");
+    clearFavoritesSyncCode();
+    expect(loadFavoritesSyncCode()).toBeNull();
   });
 });

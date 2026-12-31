@@ -6,6 +6,7 @@ import {
 } from "./api";
 import {
   addFavorite,
+  clearFavoritesSyncCode,
   favoriteToPlaylistTrack,
   isFavorite,
   maxFavorites,
@@ -85,6 +86,9 @@ export async function refreshFavoritesFromSync() {
     }
     try {
       const items = await fetchFavoritesSync(code);
+      if (useAppStore.getState().favoritesSyncCode !== code) {
+        return;
+      }
       const favorites = normalizeFavoritesFromSync(items);
       updateFavorites(favorites, { sync: false });
       showToast(i18n.t("favorites.refreshed"), { icon: "cloud_done" });
@@ -94,24 +98,70 @@ export async function refreshFavoritesFromSync() {
     }
   }
 
-  // Fetches the synced list, confirms with the user, then replaces local
-  // favorites and stores the code. The React enter-modal renders statuses.
-export async function enterSyncCode(
-  code: string,
-): Promise<"replaced" | "cancelled"> {
-    const items = await fetchFavoritesSync(code);
-    const favorites = normalizeFavoritesFromSync(items);
-    const shouldReplace = window.confirm(
-      i18n.t("favorites.replaceConfirm"),
-    );
-    if (!shouldReplace) {
-      return "cancelled";
-    }
+export type SyncCodePreview = {
+  code: string;
+  favorites: FavoriteTrack[];
+  localOnly: FavoriteTrack[];
+  room: number;
+};
+
+// Compares a code's cloud list with this device without changing either.
+export async function previewSyncCode(code: string): Promise<SyncCodePreview> {
     const normalizedCode = code.trim().toLowerCase();
-    useAppStore.setState({ favoritesSyncCode: normalizedCode });
-    saveFavoritesSyncCode(normalizedCode);
+    const favorites = normalizeFavoritesFromSync(
+      await fetchFavoritesSync(normalizedCode),
+    );
+    const localOnly = useAppStore
+      .getState()
+      .favorites.filter((item) => !isFavorite(favorites, item.uniqueSongId));
+    return {
+      code: normalizedCode,
+      favorites,
+      localOnly,
+      room: maxFavorites() - favorites.length,
+    };
+  }
+
+// Adopts a code and its list, keeping favorites added here since the preview.
+export function connectSyncCode(
+  preview: SyncCodePreview,
+  favorites = preview.favorites,
+) {
+    const known = [...preview.favorites, ...preview.localOnly];
+    const addedMeanwhile = useAppStore
+      .getState()
+      .favorites.filter((item) => !isFavorite(known, item.uniqueSongId));
+    useAppStore.setState({ favoritesSyncCode: preview.code });
+    saveFavoritesSyncCode(preview.code);
     updateFavorites(favorites, { sync: false });
-    return "replaced";
+    if (addedMeanwhile.length > 0) {
+      updateFavorites(
+        addedMeanwhile.reduce(
+          (items, item) => addFavorite(items, item).favorites,
+          favorites,
+        ),
+      );
+    }
+  }
+
+// Adds this device's missing favorites to the cloud list, up to the limit.
+// If more would be dropped than `shown` disclosed, returns the new preview instead.
+export async function combineSyncCode(
+  shown: SyncCodePreview,
+): Promise<SyncCodePreview | null> {
+    const preview = await previewSyncCode(shown.code);
+    const droppedCount = ({ localOnly, room }: SyncCodePreview) =>
+      Math.max(0, localOnly.length - room);
+    if (droppedCount(preview) > droppedCount(shown)) {
+      return preview;
+    }
+    const combined = [
+      ...preview.favorites,
+      ...preview.localOnly.slice(0, preview.room),
+    ];
+    await updateFavoritesSync(preview.code, combined);
+    connectSyncCode(preview, combined);
+    return null;
   }
 
 export async function createSyncCode(): Promise<string> {
@@ -127,6 +177,13 @@ export async function createSyncCode(): Promise<string> {
       updateFavorites(normalized, { sync: false });
     }
     return code;
+  }
+
+// Forgets the code on this device only; the cloud copy stays for other devices.
+export function stopFavoritesSync() {
+    pendingSyncDelta = null;
+    useAppStore.setState({ favoritesSyncCode: null });
+    clearFavoritesSyncCode();
   }
 
   function normalizeFavoritesFromSync(items: FavoriteTrack[]) {
@@ -256,7 +313,9 @@ export function updateFavorites(
       const serverFavorites = normalizeFavoritesFromSync(remoteItems);
       const merged = applyFavoritesDelta(serverFavorites, delta);
       const response = await updateFavoritesSync(code, merged);
-      if (Array.isArray(response.favorites)) {
+      // Local edits made after sync stops are not queued, so skip the echo.
+      const stillSyncing = useAppStore.getState().favoritesSyncCode === code;
+      if (stillSyncing && Array.isArray(response.favorites)) {
         const normalized = normalizeFavoritesFromSync(response.favorites);
         updateFavorites(normalized, { sync: false });
       }

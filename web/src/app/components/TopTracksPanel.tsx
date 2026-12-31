@@ -38,17 +38,22 @@ import {
 import { pathForTrack, urlForTrack } from "../tabs";
 import { isModifiedClick, showToast } from "../ui";
 import {
+  combineSyncCode,
+  connectSyncCode,
   createSyncCode,
-  enterSyncCode,
+  previewSyncCode,
   refreshFavoritesFromSync,
   removeFavoriteWithToast,
   selectFavorite,
+  stopFavoritesSync,
+  type SyncCodePreview,
 } from "../favorites-actions";
 import { addToPlaylist } from "../playlist-actions";
 import { trackEvent } from "../analytics";
 import { selectTrack } from "../track-select";
 import i18n from "../i18n";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
+import { ConfirmModal } from "./ConfirmModal";
 import { PlaylistAddButton } from "./PlaylistAddButton";
 
 type TopSongsTabId = "top" | "trending" | "recent" | "reported" | "favorites";
@@ -541,6 +546,19 @@ function FavoritesList({ query }: { query: string }) {
   );
 }
 
+function syncChoiceHint({ localOnly, room }: SyncCodePreview) {
+  const count = localOnly.length;
+  const summary = i18n.t("favorites.localOnly", { count });
+  if (room >= count) {
+    return summary;
+  }
+  const limit =
+    room > 0
+      ? i18n.t("favorites.combineRoom", { room })
+      : i18n.t("favorites.cloudFull");
+  return `${summary} ${limit}`;
+}
+
 function FavoritesSyncEnterModal({
   open,
   onClose,
@@ -554,95 +572,196 @@ function FavoritesSyncEnterModal({
     null,
   );
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<SyncCodePreview | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const choiceRef = useRef<HTMLParagraphElement | null>(null);
+  // Identifies the current opening, so a lookup that outlives it is ignored.
+  const sessionRef = useRef(0);
 
   useEffect(() => {
+    setPreview(null);
+    setValue("");
+    setStatus(null);
+    setBusy(false);
     if (open) {
-      setValue("");
-      setStatus(null);
-      setBusy(false);
       inputRef.current?.focus();
     }
+    return () => {
+      sessionRef.current += 1;
+    };
   }, [open]);
 
-  const submit = async () => {
+  // The code input unmounts for the choice step, so move focus to its message.
+  useEffect(() => {
+    if (preview) {
+      choiceRef.current?.focus();
+    }
+  }, [preview]);
+
+  // Combining replaces the local list when it finishes, so it can't be left early.
+  const close = () => {
+    if (!(busy && preview)) {
+      onClose();
+    }
+  };
+
+  const finish = () => {
+    showToast(t("favorites.updated"), { icon: "cloud_done" });
+    onClose();
+  };
+
+  const run = async (task: (isCurrent: () => boolean) => Promise<void>) => {
+    const session = sessionRef.current;
+    const isCurrent = () => sessionRef.current === session;
+    setBusy(true);
+    setStatus({ text: t("favorites.syncing"), error: false });
+    try {
+      await task(isCurrent);
+      if (isCurrent()) {
+        setStatus(null);
+      }
+    } catch (err) {
+      console.warn(`Favorites sync failed: ${String(err)}`);
+      if (isCurrent()) {
+        setStatus({ text: t("favorites.unableToSync"), error: true });
+      }
+    } finally {
+      if (isCurrent()) {
+        setBusy(false);
+      }
+    }
+  };
+
+  const handleSubmit = () => {
+    if (busy) {
+      return;
+    }
     const code = value.trim();
     if (!code) {
       setStatus({ text: t("favorites.enterCodeFirst"), error: true });
       return;
     }
-    setBusy(true);
-    setStatus({ text: t("favorites.syncing"), error: false });
-    try {
-      const result = await enterSyncCode(code);
-      if (result === "replaced") {
-        setStatus({ text: t("favorites.updated"), error: false });
-        onClose();
-      } else {
-        setStatus(null);
+    void run(async (isCurrent) => {
+      const next = await previewSyncCode(code);
+      if (!isCurrent()) {
+        return;
       }
-    } catch (err) {
-      setStatus({ text: t("favorites.unableToSync"), error: true });
-      console.warn(`Favorites sync failed: ${String(err)}`);
-    } finally {
-      setBusy(false);
-    }
+      if (next.localOnly.length > 0) {
+        setPreview(next);
+        return;
+      }
+      connectSyncCode(next);
+      finish();
+    });
   };
 
-  const handleSubmit = () => {
-    submit().catch((err) => {
-      setStatus({ text: t("favorites.unableToSync"), error: true });
-      console.warn(`Favorites sync failed: ${String(err)}`);
-      setBusy(false);
+  const handleUseCloud = (shown: SyncCodePreview) => {
+    connectSyncCode(shown);
+    finish();
+  };
+
+  const handleCombine = (shown: SyncCodePreview) => {
+    void run(async (isCurrent) => {
+      const changed = await combineSyncCode(shown);
+      if (!isCurrent()) {
+        return;
+      }
+      if (changed) {
+        setPreview(changed);
+        return;
+      }
+      finish();
     });
   };
 
   return (
-    <Modal id="favorites-sync-enter-modal" open={open} onClose={onClose}>
+    <Modal
+      id="favorites-sync-enter-modal"
+      open={open}
+      onClose={close}
+      panelClassName="favorites-sync-panel"
+    >
       <ModalHeader
         title={t("favorites.syncTitle")}
         closeId="favorites-sync-enter-close"
         closeLabel={t("common.close")}
-        onClose={onClose}
+        onClose={close}
       />
       <div className="modal-body">
-          <p className="modal-hint">
-            {t("favorites.enterHint")}
-          </p>
-          <input
-            id="favorites-sync-enter-input"
-            ref={inputRef}
-            className="search-input"
-            type="text"
-            placeholder="the-forever-jukebox"
-            autoComplete="off"
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                handleSubmit();
-              }
-            }}
-          />
+        {preview ? (
           <p
-            id="favorites-sync-enter-status"
-            className={modalStatusClassName(status)}
-            role="status"
-            aria-live="polite"
+            id="favorites-sync-choice-hint"
+            className="modal-hint"
+            ref={choiceRef}
+            tabIndex={-1}
           >
-            {status?.text ?? ""}
+            {syncChoiceHint(preview)}
           </p>
-        </div>
-      <div className="modal-footer">
-        <button
-          id="favorites-sync-enter-button"
-          type="button"
-          disabled={busy}
-          onClick={handleSubmit}
+        ) : (
+          <>
+            <p className="modal-hint">{t("favorites.enterHint")}</p>
+            <input
+              id="favorites-sync-enter-input"
+              ref={inputRef}
+              className="search-input"
+              type="text"
+              placeholder="the-forever-jukebox"
+              autoComplete="off"
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  handleSubmit();
+                }
+              }}
+            />
+          </>
+        )}
+        <p
+          id="favorites-sync-enter-status"
+          className={modalStatusClassName(status)}
+          role="status"
+          aria-live="polite"
         >
-          {busy ? t("favorites.syncingAction") : t("favorites.syncAction")}
-        </button>
+          {status?.text ?? ""}
+        </p>
+      </div>
+      <div className="modal-footer">
+        {preview ? (
+          <>
+            {/* Without a key, React reuses the submit button for this one. */}
+            <button
+              key="use-cloud"
+              id="favorites-sync-use-cloud"
+              type="button"
+              className="danger-button"
+              disabled={busy}
+              onClick={() => handleUseCloud(preview)}
+            >
+              {t("favorites.useCloudOnly")}
+            </button>
+            {preview.room > 0 ? (
+              <button
+                id="favorites-sync-combine"
+                type="button"
+                disabled={busy}
+                onClick={() => handleCombine(preview)}
+              >
+                {t("favorites.combineBoth")}
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <button
+            id="favorites-sync-enter-button"
+            type="button"
+            disabled={busy}
+            onClick={handleSubmit}
+          >
+            {busy ? t("favorites.syncingAction") : t("favorites.syncAction")}
+          </button>
+        )}
       </div>
     </Modal>
   );
@@ -660,32 +779,29 @@ function FavoritesSyncCreateModal({
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(
     null,
   );
-  const [output, setOutput] = useState<string | null>(null);
   const [buttonHidden, setButtonHidden] = useState(false);
+  const [confirmStopOpen, setConfirmStopOpen] = useState(false);
 
   useEffect(() => {
     if (open) {
       setStatus(null);
-      setOutput(existingCode || null);
       setButtonHidden(false);
     }
-    // Snapshot the existing code at open time only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const hint = output
+  const hint = existingCode
     ? t("favorites.shareHint")
     : t("favorites.createHint");
   const buttonLabel = existingCode
-    ? t("favorites.createNewCode")
+    ? t("favorites.stopSync")
     : t("favorites.createCode");
+  const buttonClassName = existingCode ? "danger-button" : undefined;
 
   const submit = async () => {
     setButtonHidden(true);
     setStatus({ text: t("favorites.creatingCode"), error: false });
     try {
-      const code = await createSyncCode();
-      setOutput(code);
+      await createSyncCode();
       setStatus(null);
     } catch (err) {
       setStatus({ text: t("favorites.unableToCreateCode"), error: true });
@@ -695,6 +811,10 @@ function FavoritesSyncCreateModal({
   };
 
   const handleSubmit = () => {
+    if (existingCode) {
+      setConfirmStopOpen(true);
+      return;
+    }
     submit().catch((err) => {
       setStatus({ text: t("favorites.unableToCreateCode"), error: true });
       setButtonHidden(false);
@@ -703,51 +823,69 @@ function FavoritesSyncCreateModal({
   };
 
   return (
-    <Modal id="favorites-sync-create-modal" open={open} onClose={onClose}>
-      <ModalHeader
-        title={t("favorites.syncTitle")}
-        closeId="favorites-sync-create-close"
-        closeLabel={t("common.close")}
-        onClose={onClose}
-      />
-      <div className="modal-body">
-          <p className="modal-hint" id="favorites-sync-create-hint">
-            {hint}
-          </p>
-          <div
-            id="favorites-sync-create-output"
-            className={
-              output ? "favorites-sync-code" : "favorites-sync-code hidden"
-            }
-          >
-            {output ?? ""}
+    <>
+      <Modal id="favorites-sync-create-modal" open={open} onClose={onClose}>
+        <ModalHeader
+          title={t("favorites.syncTitle")}
+          closeId="favorites-sync-create-close"
+          closeLabel={t("common.close")}
+          onClose={onClose}
+        />
+        <div className="modal-body">
+            <p className="modal-hint" id="favorites-sync-create-hint">
+              {hint}
+            </p>
+            <div
+              id="favorites-sync-create-output"
+              className={
+                existingCode
+                  ? "favorites-sync-code"
+                  : "favorites-sync-code hidden"
+              }
+            >
+              {existingCode ?? ""}
+            </div>
+            <p
+              id="favorites-sync-create-status"
+              className={modalStatusClassName(status)}
+              role="status"
+              aria-live="polite"
+            >
+              {status?.text ?? ""}
+            </p>
           </div>
-          <p
-            id="favorites-sync-create-status"
-            className={modalStatusClassName(status)}
-            role="status"
-            aria-live="polite"
+        <div className="modal-footer">
+          <button
+            id="favorites-sync-create-button"
+            type="button"
+            className={buttonHidden ? "hidden" : buttonClassName}
+            onClick={handleSubmit}
           >
-            {status?.text ?? ""}
-          </p>
+            {buttonLabel}
+          </button>
         </div>
-      <div className="modal-footer">
-        <button
-          id="favorites-sync-create-button"
-          type="button"
-          className={buttonHidden ? "hidden" : undefined}
-          onClick={handleSubmit}
-        >
-          {buttonLabel}
-        </button>
-      </div>
-    </Modal>
+      </Modal>
+      <ConfirmModal
+        id="favorites-stop-sync"
+        open={confirmStopOpen}
+        title={t("favorites.stopSyncQuestion")}
+        message={t("favorites.stopSyncHint")}
+        confirmLabel={t("favorites.stopSyncAction")}
+        onConfirm={() => {
+          stopFavoritesSync();
+          setConfirmStopOpen(false);
+          onClose();
+        }}
+        onClose={() => setConfirmStopOpen(false)}
+      />
+    </>
   );
 }
 
 function FavoritesSyncControls({ visible }: { visible: boolean }) {
   const { t } = useTranslation();
   const syncCode = useAppStore((s) => s.favoritesSyncCode);
+  const hasFavorites = useAppStore((s) => s.favorites.length > 0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [enterOpen, setEnterOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -843,7 +981,9 @@ function FavoritesSyncControls({ visible }: { visible: boolean }) {
           </button>
           <button
             type="button"
-            className="favorites-sync-item"
+            className={
+              hasCode ? "favorites-sync-item hidden" : "favorites-sync-item"
+            }
             data-favorites-sync="enter"
             onClick={() => handleItem("enter")}
           >
@@ -851,6 +991,27 @@ function FavoritesSyncControls({ visible }: { visible: boolean }) {
           </button>
         </div>
       </div>
+      {visible && hasFavorites && !hasCode ? (
+        <p
+          id="favorites-device-only-hint"
+          className="favorites-device-only-hint"
+        >
+          <Trans
+            i18nKey="favorites.deviceOnlyHint"
+            components={{
+              icon: (
+                <span
+                  className="material-symbols-outlined favorites-device-only-icon"
+                  role="img"
+                  aria-label={t("favorites.sync")}
+                >
+                  cloud_off
+                </span>
+              ),
+            }}
+          />
+        </p>
+      ) : null}
       <FavoritesSyncEnterModal
         open={enterOpen}
         onClose={() => setEnterOpen(false)}

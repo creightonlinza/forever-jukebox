@@ -171,6 +171,10 @@ export function saveFavoritesSyncCode(code: string) {
   localStorage.setItem(FAVORITES_SYNC_KEY, trimmed);
 }
 
+export function clearFavoritesSyncCode() {
+  localStorage.removeItem(FAVORITES_SYNC_KEY);
+}
+
 // Jukebox is the implicit default and is not stored.
 export function storedPlayMode(playMode: PlayMode): PlayMode | undefined {
   return playMode === "jukebox" ? undefined : playMode;

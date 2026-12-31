@@ -250,7 +250,7 @@ test.describe("favorites sync", () => {
       "alpha-bravo-charlie",
     );
     await expect(page.locator("#favorites-sync-create-hint")).toHaveText(
-      "Enter this code on another device to sync.",
+      "Your favorites sync to the cloud automatically. Save this code to restore them later, or enter it on another device to sync.",
     );
     expect(
       await page.evaluate(() => localStorage.getItem("fj-favorites-sync")),
@@ -260,5 +260,65 @@ test.describe("favorites sync", () => {
     await expect(
       page.locator("#favorites-sync-button .favorites-sync-icon"),
     ).toHaveText("cloud");
+  });
+
+  test("combines the device list into a code, then stops syncing", async ({
+    page,
+  }) => {
+    const track = (digit: string, title: string) => ({
+      uniqueSongId: digit.repeat(32),
+      title,
+      artist: "Artist",
+      duration: 60,
+      sourceType: "youtube",
+    });
+    const local = [track("a", "Local")];
+    const cloud = [track("b", "Cloud")];
+    await page.route("**/api/favorites/sync/*", (route) => {
+      const isPut = route.request().method() === "PUT";
+      const favorites = isPut ? route.request().postDataJSON().favorites : cloud;
+      return route.fulfill({ json: { code: "alpha-bravo-charlie", favorites } });
+    });
+    await page.route("**/api/app-config", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.allow_favorites_sync = true;
+      return route.fulfill({ response, json: body });
+    });
+    await page.addInitScript(
+      (items) => localStorage.setItem("fj-favorites", JSON.stringify(items)),
+      local,
+    );
+
+    await page.goto("/");
+    await page.locator('[data-top-subtab="favorites"]').click();
+    const hint = page.locator("#favorites-device-only-hint");
+    await expect(hint).toBeVisible();
+
+    await page.locator("#favorites-sync-button").click();
+    await page.locator('[data-favorites-sync="enter"]').click();
+    await page
+      .locator("#favorites-sync-enter-input")
+      .fill("alpha-bravo-charlie");
+    await page.locator("#favorites-sync-enter-button").click();
+    await page.locator("#favorites-sync-combine").click();
+    await expect(page.locator("#favorites-sync-enter-modal")).not.toHaveClass(
+      /\bopen\b/,
+    );
+    const rows = page.locator("#favorites-list tbody tr");
+    await expect(rows).toHaveCount(2);
+    await expect(hint).toHaveCount(0);
+
+    await page.locator("#favorites-sync-button").click();
+    await expect(
+      page.locator('[data-favorites-sync="enter"]'),
+    ).toBeHidden();
+    await page.locator('[data-favorites-sync="create"]').click();
+    await page.locator("#favorites-sync-create-button").click();
+    await expect(page.locator("#favorites-stop-sync-cancel")).toBeFocused();
+    await page.locator("#favorites-stop-sync-accept").click();
+    await expect(page.locator(".modal.open")).toHaveCount(0);
+    await expect(rows).toHaveCount(2);
+    await expect(hint).toBeVisible();
   });
 });

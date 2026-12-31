@@ -12,6 +12,7 @@ export function Modal({
   role = "dialog",
   ariaModal = true,
   ariaLabelledBy,
+  ariaDescribedBy,
   backdropLabel,
   children,
 }: {
@@ -22,6 +23,7 @@ export function Modal({
   role?: string;
   ariaModal?: boolean;
   ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
   // Renders a .modal-backdrop button behind the panel.
   backdropLabel?: string;
   children: ReactNode;
@@ -36,6 +38,7 @@ export function Modal({
       role={role}
       aria-modal={ariaModal}
       aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           onClose();

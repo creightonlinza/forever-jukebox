@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { isAdminMode } from "../../admin";
 import { reportTrack, type TrackReportReason } from "../../api";
 import { isFavoriteTuningDrifted } from "../../favorite-drift";
@@ -16,6 +16,7 @@ import { toggleFavorite } from "../../favorites-actions";
 import { copyShortUrl } from "../../playback-ui";
 import { showToast } from "../../ui";
 import { Modal, ModalHeader } from "@forever-jukebox/shared/ui/Modal";
+import { ConfirmModal } from "../ConfirmModal";
 import { useTranslation } from "react-i18next";
 
 function DeleteConfirmModal({
@@ -28,13 +29,6 @@ function DeleteConfirmModal({
   const { t } = useTranslation();
   const open = useAppStore((s) => s.deleteConfirmOpen);
   const [busy, setBusy] = useState(false);
-  const cancelRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      cancelRef.current?.focus();
-    }
-  }, [open]);
 
   const close = () => {
     if (busy) {
@@ -69,37 +63,15 @@ function DeleteConfirmModal({
   };
 
   return (
-    <Modal
-      id="delete-confirm-modal"
+    <ConfirmModal
+      id="delete-confirm"
       open={open}
+      title={t("delete.trackQuestion")}
+      confirmLabel={t("common.delete")}
+      busy={busy}
+      onConfirm={() => void confirm()}
       onClose={close}
-      panelClassName="delete-confirm-panel"
-    >
-      <div className="modal-header">
-        <h2 id="delete-confirm-title">{t("delete.trackQuestion")}</h2>
-      </div>
-      <div className="modal-footer">
-        <button
-          id="delete-confirm-cancel"
-          type="button"
-          ref={cancelRef}
-          disabled={busy}
-          onClick={close}
-        >
-          {t("common.cancel")}
-        </button>
-        <button
-          id="delete-confirm-delete"
-          className={busy ? "danger-button is-loading" : "danger-button"}
-          type="button"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={() => void confirm()}
-        >
-          {t("common.delete")}
-        </button>
-      </div>
-    </Modal>
+    />
   );
 }
 

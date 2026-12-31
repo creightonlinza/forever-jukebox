@@ -1,13 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchFavoritesSync, updateFavoritesSync } from "./api";
 import type { AppContext } from "./context";
-import type { FavoriteTrack } from "./favorites";
+import {
+  clearFavoritesSyncCode,
+  configureMaxFavorites,
+  type FavoriteTrack,
+} from "./favorites";
 import { loadTrackByJobId, type PlaybackDeps } from "./playback";
 import { setAppRuntime, setPlaybackDeps } from "./runtime";
 import { useAppStore } from "./store";
 import {
+  combineSyncCode,
+  connectSyncCode,
+  previewSyncCode,
+  refreshFavoritesFromSync,
   resetFavoritesActionsForTest,
   selectFavorite,
+  stopFavoritesSync,
   toggleFavorite,
   updateFavorites,
 } from "./favorites-actions";
@@ -34,6 +43,7 @@ vi.mock("./favorites", async (importActual) => ({
   ...(await importActual<typeof import("./favorites")>()),
   saveFavorites: vi.fn(),
   saveFavoritesSyncCode: vi.fn(),
+  clearFavoritesSyncCode: vi.fn(),
 }));
 
 type FakeElement = {
@@ -194,6 +204,182 @@ describe("favorites actions", () => {
       favoritesSyncCode: "code",
     });
   }
+
+  it("stops syncing and keeps local favorites", () => {
+    const a = favorite("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1");
+    setupFavorites([a]);
+    enableSync();
+
+    stopFavoritesSync();
+    expect(useAppStore.getState().favoritesSyncCode).toBeNull();
+    expect(clearFavoritesSyncCode).toHaveBeenCalledOnce();
+    expect(useAppStore.getState().favorites).toEqual([a]);
+  });
+
+  it("drops queued edits when sync stops", async () => {
+    const a = favorite("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1");
+    let finishSync = (_value: { favorites?: FavoriteTrack[] }) => {};
+    vi.mocked(updateFavoritesSync).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishSync = resolve;
+        }),
+    );
+    vi.mocked(fetchFavoritesSync).mockResolvedValue([]);
+    setupFavorites([]);
+    enableSync();
+
+    updateFavorites([a]);
+    await flushMicrotasks();
+    updateFavorites([]); // queued behind the running sync
+    stopFavoritesSync();
+    connectSyncCode({ code: "other", favorites: [a], localOnly: [], room: 0 });
+    finishSync({ favorites: [a] });
+    await flushMicrotasks();
+
+    expect(updateFavoritesSync).toHaveBeenCalledOnce();
+    expect(useAppStore.getState().favorites).toEqual([a]);
+  });
+
+  it("ignores a refresh that finishes after sync stops", async () => {
+    const a = favorite("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1");
+    let finishFetch = (_items: FavoriteTrack[]) => {};
+    vi.mocked(fetchFavoritesSync).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishFetch = resolve;
+      }),
+    );
+    setupFavorites([a]);
+    enableSync();
+
+    const refresh = refreshFavoritesFromSync();
+    stopFavoritesSync();
+    finishFetch([]);
+    await refresh;
+
+    expect(useAppStore.getState().favorites).toEqual([a]);
+  });
+
+  describe("combining a sync code", () => {
+    const shared = favorite("ccccccccccccccccccccccccccccccc3");
+    const cloudOnly = favorite("fffffffffffffffffffffffffffffff6");
+    const localA = favorite("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1");
+    const localB = favorite("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2");
+    const cloudShared = { ...shared, tuningParams: "thresh=45" };
+    const ids = (items: FavoriteTrack[]) =>
+      items.map((item) => item.uniqueSongId).sort();
+
+    beforeEach(() => {
+      vi.mocked(fetchFavoritesSync).mockResolvedValue([cloudShared, cloudOnly]);
+      vi.mocked(updateFavoritesSync).mockResolvedValue({} as never);
+      setupFavorites([localA, localB, { ...shared, tuningParams: "thresh=30" }]);
+    });
+
+    afterEach(() => configureMaxFavorites(null));
+
+    it("previews without changing the device or the cloud", async () => {
+      const preview = await previewSyncCode(" Code ");
+      expect(preview.code).toBe("code");
+      expect(preview.localOnly).toEqual([localA, localB]);
+      expect(preview.room).toBe(148);
+      expect(updateFavoritesSync).not.toHaveBeenCalled();
+      expect(useAppStore.getState().favoritesSyncCode).toBeNull();
+      expect(useAppStore.getState().favorites).toHaveLength(3);
+    });
+
+    it("adds only missing favorites and keeps the cloud's tuning", async () => {
+      await combineSyncCode(await previewSyncCode("code"));
+      const pushed = vi.mocked(updateFavoritesSync).mock.calls[0][1];
+      expect(ids(pushed)).toEqual(ids([localA, localB, shared, cloudOnly]));
+      const { favorites, favoritesSyncCode } = useAppStore.getState();
+      expect(ids(favorites)).toEqual(ids(pushed));
+      expect(
+        favorites.find((item) => item.uniqueSongId === shared.uniqueSongId)
+          ?.tuningParams,
+      ).toBe("thresh=45");
+      expect(favoritesSyncCode).toBe("code");
+    });
+
+    it("never drops cloud favorites to fit the limit", async () => {
+      configureMaxFavorites(3);
+      await combineSyncCode(await previewSyncCode("code"));
+      const pushed = vi.mocked(updateFavoritesSync).mock.calls[0][1];
+      expect(ids(pushed)).toEqual(ids([localA, shared, cloudOnly]));
+    });
+
+    it("returns a new preview when more would be dropped than shown", async () => {
+      configureMaxFavorites(4);
+      const shown = await previewSyncCode("code");
+      expect(shown.room).toBe(2);
+      vi.mocked(fetchFavoritesSync).mockResolvedValue([
+        cloudShared,
+        cloudOnly,
+        favorite("ddddddddddddddddddddddddddddddd4"),
+      ]);
+      expect((await combineSyncCode(shown))?.room).toBe(1);
+      expect(updateFavoritesSync).not.toHaveBeenCalled();
+      expect(useAppStore.getState().favoritesSyncCode).toBeNull();
+      expect(useAppStore.getState().favorites).toHaveLength(3);
+    });
+
+    it("uses the cloud list but keeps a favorite added since the preview", async () => {
+      const late = favorite("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee5");
+      const shown = await previewSyncCode("code");
+      updateFavorites([...useAppStore.getState().favorites, late]);
+      connectSyncCode(shown);
+      expect(ids(useAppStore.getState().favorites)).toEqual(
+        ids([shared, cloudOnly, late]),
+      );
+    });
+
+    it("keeps and syncs a favorite added while combining", async () => {
+      const late = favorite("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeee5");
+      useAppStore.setState({
+        appConfig: { allow_favorites_sync: true } as never,
+      });
+      const shown = await previewSyncCode("code");
+      vi.mocked(updateFavoritesSync).mockImplementationOnce(async () => {
+        updateFavorites([...useAppStore.getState().favorites, late]);
+        return {} as never;
+      });
+      await combineSyncCode(shown);
+      await flushMicrotasks();
+      expect(ids(useAppStore.getState().favorites)).toContain(late.uniqueSongId);
+      const lastPush = vi.mocked(updateFavoritesSync).mock.lastCall![1];
+      expect(ids(lastPush)).toContain(late.uniqueSongId);
+    });
+
+    it("changes nothing on the device when the update fails", async () => {
+      vi.mocked(updateFavoritesSync).mockRejectedValueOnce(new Error("offline"));
+      const shown = await previewSyncCode("code");
+      await expect(combineSyncCode(shown)).rejects.toThrow("offline");
+      expect(useAppStore.getState().favoritesSyncCode).toBeNull();
+      expect(useAppStore.getState().favorites).toHaveLength(3);
+    });
+  });
+
+  it("keeps edits made after stopping while a sync is in flight", async () => {
+    const a = favorite("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1");
+    const b = favorite("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2");
+    let finishSync = (_value: { favorites?: FavoriteTrack[] }) => {};
+    vi.mocked(updateFavoritesSync).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishSync = resolve;
+        }),
+    );
+    vi.mocked(fetchFavoritesSync).mockResolvedValue([]);
+    setupFavorites([]);
+    enableSync();
+    updateFavorites([a]);
+    await flushMicrotasks();
+    stopFavoritesSync();
+    updateFavorites([a, b]);
+    finishSync({ favorites: [a] });
+    await flushMicrotasks();
+
+    expect(useAppStore.getState().favorites).toHaveLength(2);
+  });
 
   it("syncs an in-place tuning edit as an update", async () => {
     const a = { ...favorite("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"), tuningParams: "thresh=30" };

@@ -39,8 +39,11 @@ const h = vi.hoisted(() => ({
   selectFavorite: vi.fn(),
   removeFavoriteWithToast: vi.fn(),
   refreshFavoritesFromSync: vi.fn(async () => {}),
-  enterSyncCode: vi.fn(async () => "replaced" as const),
+  previewSyncCode: vi.fn(),
+  connectSyncCode: vi.fn(),
+  combineSyncCode: vi.fn(async (): Promise<unknown> => null),
   createSyncCode: vi.fn(async () => "alpha-bravo-charlie"),
+  stopFavoritesSync: vi.fn(),
 }));
 
 vi.mock("../track-select", () => ({ selectTrack: h.selectTrack }));
@@ -49,8 +52,11 @@ vi.mock("../favorites-actions", () => ({
   selectFavorite: h.selectFavorite,
   removeFavoriteWithToast: h.removeFavoriteWithToast,
   refreshFavoritesFromSync: h.refreshFavoritesFromSync,
-  enterSyncCode: h.enterSyncCode,
+  previewSyncCode: h.previewSyncCode,
+  connectSyncCode: h.connectSyncCode,
+  combineSyncCode: h.combineSyncCode,
   createSyncCode: h.createSyncCode,
+  stopFavoritesSync: h.stopFavoritesSync,
 }));
 
 describe("TopTracksPanel", () => {
@@ -404,6 +410,10 @@ describe("TopTracksPanel", () => {
     ).toBe("Create sync code");
 
     // open the create modal and create a code
+    h.createSyncCode.mockImplementationOnce(async () => {
+      useAppStore.setState({ favoritesSyncCode: "alpha-bravo-charlie" });
+      return "alpha-bravo-charlie";
+    });
     await userEvent.click(menu.querySelector('[data-favorites-sync="create"]')!);
     const createModal = document.getElementById("favorites-sync-create-modal")!;
     expect(createModal.classList.contains("open")).toBe(true);
@@ -417,33 +427,248 @@ describe("TopTracksPanel", () => {
     });
   });
 
-  it("submits a sync code through the enter modal", async () => {
+  it("hints that favorites are device-only until a sync code exists", () => {
+    const hint = () => document.getElementById("favorites-device-only-hint");
     act(() => {
       useAppStore.setState({
         topSongsTab: "favorites",
         appConfig: { allow_favorites_sync: true } as never,
-        favoritesSyncCode: "old-code-here",
+      });
+    });
+    render(<TopTracksPanel />);
+    expect(hint()).toBeNull();
+
+    act(() => {
+      useAppStore.setState({
+        favorites: [
+          {
+            uniqueSongId: "a3f3c0dc73c6476c9db95c227f9206f2",
+            title: "Song",
+            artist: "Artist",
+            duration: null,
+            sourceType: "youtube",
+          },
+        ],
+      });
+    });
+    expect(hint()?.textContent).toBe(
+      "Saved on this device only. Tap cloud_off to create a sync code and back up to the cloud.",
+    );
+
+    act(() => useAppStore.setState({ favoritesSyncCode: "alpha-bravo-charlie" }));
+    expect(hint()).toBeNull();
+
+    act(() =>
+      useAppStore.setState({
+        favoritesSyncCode: null,
+        appConfig: { allow_favorites_sync: false } as never,
+      }),
+    );
+    expect(hint()).toBeNull();
+  });
+
+  it("offers entering a code only while no code is active", () => {
+    act(() => {
+      useAppStore.setState({
+        topSongsTab: "favorites",
+        appConfig: { allow_favorites_sync: true } as never,
+      });
+    });
+    render(<TopTracksPanel />);
+    const enterItem = document.querySelector('[data-favorites-sync="enter"]')!;
+    expect(enterItem.classList.contains("hidden")).toBe(false);
+    act(() => useAppStore.setState({ favoritesSyncCode: "alpha-bravo-charlie" }));
+    expect(enterItem.classList.contains("hidden")).toBe(true);
+  });
+
+  it("closes the code modal only when stopping sync is confirmed", async () => {
+    act(() => {
+      useAppStore.setState({
+        topSongsTab: "favorites",
+        appConfig: { allow_favorites_sync: true } as never,
+        favoritesSyncCode: "alpha-bravo-charlie",
       });
     });
     render(<TopTracksPanel />);
     await userEvent.click(document.getElementById("favorites-sync-button")!);
     await userEvent.click(
-      document.querySelector('[data-favorites-sync="enter"]')!,
+      document.querySelector('[data-favorites-sync="create"]')!,
     );
-    const enterModal = document.getElementById("favorites-sync-enter-modal")!;
-    expect(enterModal.classList.contains("open")).toBe(true);
-    await userEvent.type(
-      document.getElementById("favorites-sync-enter-input")!,
-      "alpha-bravo-charlie",
-    );
+    const modal = document.getElementById("favorites-sync-create-modal")!;
+    const stopButton = document.getElementById("favorites-sync-create-button")!;
+    expect(stopButton.textContent).toBe("Stop syncing on this device");
+    expect(stopButton.classList.contains("danger-button")).toBe(true);
+
+    const confirmModal = document.getElementById("favorites-stop-sync-modal")!;
+    await userEvent.click(stopButton);
+    expect(confirmModal.classList.contains("open")).toBe(true);
+    expect(
+      document.getElementById(confirmModal.getAttribute("aria-describedby")!)
+        ?.textContent,
+    ).toContain("You need the code to reconnect");
     await userEvent.click(
-      document.getElementById("favorites-sync-enter-button")!,
+      document.getElementById("favorites-stop-sync-cancel")!,
     );
-    await waitFor(() => {
-      expect(h.enterSyncCode).toHaveBeenCalledWith(
-        "alpha-bravo-charlie",
+    expect(confirmModal.classList.contains("open")).toBe(false);
+    expect(modal.classList.contains("open")).toBe(true);
+    expect(h.stopFavoritesSync).not.toHaveBeenCalled();
+
+    await userEvent.click(stopButton);
+    await userEvent.click(
+      document.getElementById("favorites-stop-sync-accept")!,
+    );
+    expect(h.stopFavoritesSync).toHaveBeenCalledOnce();
+    expect(confirmModal.classList.contains("open")).toBe(false);
+    expect(modal.classList.contains("open")).toBe(false);
+    expect(h.createSyncCode).not.toHaveBeenCalled();
+  });
+
+  describe("entering a sync code", () => {
+    const code = "alpha-bravo-charlie";
+    const track = (id: string) => ({
+      uniqueSongId: id,
+      title: id,
+      artist: "",
+      duration: null,
+      sourceType: "youtube" as const,
+    });
+    const cloud = [track("cloud")];
+    const isOpen = () =>
+      document
+        .getElementById("favorites-sync-enter-modal")!
+        .classList.contains("open");
+    const click = (id: string) =>
+      userEvent.click(document.getElementById(id)!);
+    const hint = () =>
+      document.getElementById("favorites-sync-choice-hint")?.textContent;
+
+    const preview = (localOnlyCount: number, room: number) => ({
+      code,
+      favorites: cloud,
+      localOnly: Array.from({ length: localOnlyCount }, (_, i) =>
+        track(`local-${i}`),
+      ),
+      room,
+    });
+
+    async function submitCode(
+      localOnlyCount: number,
+      room: number,
+      lookup = Promise.resolve(preview(localOnlyCount, room)),
+    ) {
+      h.previewSyncCode.mockReturnValueOnce(lookup);
+      act(() => {
+        useAppStore.setState({
+          topSongsTab: "favorites",
+          appConfig: { allow_favorites_sync: true } as never,
+        });
+      });
+      render(<TopTracksPanel />);
+      await click("favorites-sync-button");
+      await userEvent.click(
+        document.querySelector('[data-favorites-sync="enter"]')!,
       );
-      expect(enterModal.classList.contains("open")).toBe(false);
+      await userEvent.type(
+        document.getElementById("favorites-sync-enter-input")!,
+        code,
+      );
+      await click("favorites-sync-enter-button");
+      expect(h.previewSyncCode).toHaveBeenCalledWith(code);
+    }
+
+    it("connects without a question when nothing would be lost", async () => {
+      await submitCode(0, 10);
+      await waitFor(() => expect(isOpen()).toBe(false));
+      expect(h.connectSyncCode).toHaveBeenCalledWith(preview(0, 10));
+      expect(h.combineSyncCode).not.toHaveBeenCalled();
+    });
+
+    it("combines both lists on request", async () => {
+      await submitCode(2, 10);
+      expect(hint()).toBe(
+        "This device has 2 favorites that are not in the cloud. If you use only the cloud list, they are removed from this device.",
+      );
+      expect(h.connectSyncCode).not.toHaveBeenCalled();
+      await click("favorites-sync-combine");
+      await waitFor(() => expect(isOpen()).toBe(false));
+      expect(h.combineSyncCode).toHaveBeenCalledWith(preview(2, 10));
+    });
+
+    it("uses only the cloud list on request", async () => {
+      await submitCode(1, 10);
+      await click("favorites-sync-use-cloud");
+      expect(h.connectSyncCode).toHaveBeenCalledWith(preview(1, 10));
+      expect(h.combineSyncCode).not.toHaveBeenCalled();
+      expect(isOpen()).toBe(false);
+    });
+
+    it("states how many favorites fit", async () => {
+      await submitCode(12, 8);
+      expect(hint()).toContain("Combining has room for 8 of them");
+    });
+
+    it("offers no combine when the cloud list is full", async () => {
+      await submitCode(2, 0);
+      expect(hint()).toContain("The cloud list is full");
+      expect(document.getElementById("favorites-sync-combine")).toBeNull();
+    });
+
+    it("keeps the choice open when combining fails", async () => {
+      h.combineSyncCode.mockRejectedValueOnce(new Error("offline"));
+      await submitCode(1, 10);
+      await click("favorites-sync-combine");
+      expect(
+        document.getElementById("favorites-sync-enter-status")?.textContent,
+      ).toBe("Unable to sync favorites.");
+      expect(isOpen()).toBe(true);
+    });
+
+    it.each([
+      ["closes", () => click("favorites-sync-enter-close")],
+      ["unmounts", async () => cleanup()],
+    ])("ignores a lookup that finishes after the modal %s", async (_, leave) => {
+      let finishLookup = (_value: ReturnType<typeof preview>) => {};
+      const lookup = new Promise<ReturnType<typeof preview>>((resolve) => {
+        finishLookup = resolve;
+      });
+      await submitCode(0, 10, lookup);
+      await leave();
+      await act(async () => finishLookup(preview(0, 10)));
+      expect(h.connectSyncCode).not.toHaveBeenCalled();
+    });
+
+    it("asks again when less fits than the choice showed", async () => {
+      h.combineSyncCode.mockResolvedValueOnce(preview(5, 2));
+      await submitCode(5, 5);
+      expect(hint()).not.toContain("Combining has room");
+      await click("favorites-sync-combine");
+      expect(isOpen()).toBe(true);
+      expect(hint()).toContain("Combining has room for 2 of them");
+    });
+
+    it("stays open until combining finishes", async () => {
+      let finishCombine = (_value: null) => {};
+      h.combineSyncCode.mockReturnValueOnce(
+        new Promise<null>((resolve) => {
+          finishCombine = resolve;
+        }),
+      );
+      await submitCode(1, 10);
+      await click("favorites-sync-combine");
+      await click("favorites-sync-enter-close");
+      expect(isOpen()).toBe(true);
+      await act(async () => finishCombine(null));
+      expect(isOpen()).toBe(false);
+    });
+
+    it("returns to the focused code input when reopened", async () => {
+      await submitCode(1, 10);
+      await click("favorites-sync-enter-close");
+      await click("favorites-sync-button");
+      await userEvent.click(
+        document.querySelector('[data-favorites-sync="enter"]')!,
+      );
+      expect(document.activeElement?.id).toBe("favorites-sync-enter-input");
     });
   });
 });
