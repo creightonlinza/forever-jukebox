@@ -296,17 +296,26 @@ class StorageCleanupTests(unittest.TestCase):
         self.assertEqual(raised.exception.detail, "Storage cleanup is already running")
 
     def test_post_releases_running_guard_after_confirmation_error(self) -> None:
-        with patch.dict(os.environ, {"ADMIN_KEY": "secret"}, clear=True):
-            with self.assertRaises(HTTPException) as raised:
-                admin_routes.run_storage_cleanup(
-                    StorageCleanupRequest(dry_run=False),
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            init_db(root / "jobs.db")
+            init_favorites_db(root / "favorites.db")
+            with (
+                patch.dict(os.environ, {"ADMIN_KEY": "secret"}, clear=True),
+                patch.object(admin_routes, "DB_PATH", root / "jobs.db"),
+                patch.object(admin_routes, "FAVORITES_DB_PATH", root / "favorites.db"),
+                patch.object(admin_routes, "STORAGE_ROOT", root),
+            ):
+                with self.assertRaises(HTTPException) as raised:
+                    admin_routes.run_storage_cleanup(
+                        StorageCleanupRequest(dry_run=False),
+                        admin_key="secret",
+                    )
+
+                response = admin_routes.run_storage_cleanup(
+                    StorageCleanupRequest(),
                     admin_key="secret",
                 )
-
-            response = admin_routes.run_storage_cleanup(
-                StorageCleanupRequest(),
-                admin_key="secret",
-            )
 
         self.assertEqual(raised.exception.status_code, 400)
         self.assertTrue(response.dry_run)
