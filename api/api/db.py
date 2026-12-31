@@ -552,6 +552,14 @@ def list_downloading_job_ids(db_path: Path) -> list[str]:
     return [row[0] for row in rows]
 
 
+def list_complete_job_ids(db_path: Path, after_id: str) -> list[str]:
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT id FROM jobs WHERE status = 'complete' AND id > ? ORDER BY id", (after_id,)
+        ).fetchall()
+    return [row[0] for row in rows]
+
+
 def recover_stalled_processing_jobs(db_path: Path) -> int:
     now = _utc_now()
     with _connect(db_path) as conn:

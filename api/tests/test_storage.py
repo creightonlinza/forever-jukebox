@@ -15,13 +15,13 @@ from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
-from api import storage
+from api import audio_repair, storage
 from fastapi import BackgroundTasks, UploadFile
 
 from api.admin_auth import delete_token_for
-from api.db import create_job, get_job, init_db
+from api.db import create_job, delete_job, get_job, get_notify_state, init_db
 from api.routes import jobs, jobs_runtime, media
 from api.storage import LocalStore, S3Store, get_store
 from scripts import sync_storage as sync
@@ -947,6 +947,11 @@ class WorkerBackupThreadTests(unittest.TestCase):
             patch.object(
                 worker_module, "start_backup_thread", side_effect=lambda: order.append("backup")
             ),
+            patch.object(
+                worker_module,
+                "start_audio_repair_thread",
+                side_effect=lambda: order.append("repair"),
+            ),
             patch.object(worker_module, "run_worker_loop", side_effect=lambda: order.append("loop")),
         ):
             worker_module.main()
@@ -962,9 +967,9 @@ class WorkerBackupThreadTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_main_starts_the_backup_thread_after_forking(self) -> None:
-        self.assertEqual(self._run_main(1), ["backup", "loop"])
-        self.assertEqual(self._run_main(2), ["fork", "fork", "backup"])
+    def test_main_starts_the_background_threads_after_forking(self) -> None:
+        self.assertEqual(self._run_main(1), ["backup", "repair", "loop"])
+        self.assertEqual(self._run_main(2), ["fork", "fork", "backup", "repair"])
 
     def test_a_failed_check_is_logged_and_retried_after_the_interval(self) -> None:
         store = S3Store("bucket", Path("/tmp/unused"), client=FakeS3())
@@ -985,6 +990,189 @@ class WorkerBackupThreadTests(unittest.TestCase):
         output = "\n".join(logs.output)
         self.assertIn("Database backup failed", output)
         self.assertIn("Backed up jobs.db to the bucket", output)
+
+
+class AudioRepairTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.root = Path(temp_dir.name)
+        self.db_path = self.root / "jobs.db"
+        init_db(self.db_path)
+        self.client = FakeS3()
+        self.stores = {
+            "local": LocalStore(self.root / "local"),
+            "s3": S3Store("bucket", self.root / "scratch", client=self.client),
+        }
+        for name, replacement in (
+            ("probe_audio_format", lambda path: ("mov", path.read_bytes().decode())),
+            ("transcode_to_aac", self._transcode),
+        ):
+            patcher = patch.object(audio_repair, name, side_effect=replacement)
+            setattr(self, name, patcher.start())
+            self.addCleanup(patcher.stop)
+
+    def _transcode(self, path: Path) -> Path:
+        tmp_path = path.with_name(f"{path.stem}.transcode.tmp.m4a")
+        tmp_path.write_bytes(b"aac")
+        return tmp_path
+
+    def _add(self, store, job_id: str, suffix: str, codec: str) -> None:
+        create_job(self.db_path, job_id, status="complete", source_provider="upload")
+        path = store.audio_dir() / f"{job_id}{suffix}"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(codec.encode())
+        store.save_audio(job_id, path)
+        if isinstance(store, S3Store):
+            path.unlink()
+        self._add_analysis(store, job_id)
+
+    def _add_analysis(self, store, job_id: str) -> None:
+        gz_path = store.analysis_output_path(job_id).with_name(f"{job_id}.json.gz")
+        gz_path.parent.mkdir(parents=True, exist_ok=True)
+        gz_path.write_bytes(gzip.compress(b"{}"))
+        store.save_analysis(job_id, gz_path)
+
+    def _stored(self, store, job_id: str) -> tuple[str, bytes] | None:
+        with store.local_audio(job_id) as path:
+            return (path.suffix, path.read_bytes()) if path else None
+
+    def test_repairs_only_unplayable_audio_once_in_both_stores(self) -> None:
+        for name, store in self.stores.items():
+            with self.subTest(store=name):
+                self._add(store, f"{name}-1", ".m4a", "eac3")
+                self._add(store, f"{name}-2", ".aiff", "pcm_s16be")
+                self._add(store, f"{name}-3", ".m4a", "aac")
+                self._add(store, f"{name}-4", ".webm", "opus")
+
+                audio_repair.repair_stored_audio(self.db_path, store)
+
+                self.assertEqual(self._stored(store, f"{name}-1"), (".m4a", b"aac"))
+                self.assertEqual(self._stored(store, f"{name}-2"), (".m4a", b"aac"))
+                self.assertEqual(self._stored(store, f"{name}-4"), (".webm", b"opus"))
+                self.assertEqual(self.transcode_to_aac.call_count, 2)
+                self.assertEqual(self.probe_audio_format.call_count, 3)
+
+                self._add(store, f"{name}-5", ".m4a", "eac3")
+                audio_repair.repair_stored_audio(self.db_path, store)
+                self.assertEqual(self.transcode_to_aac.call_count, 2)
+
+            for job_id in [f"{name}-{n}" for n in range(1, 6)]:
+                delete_job(self.db_path, job_id)
+            audio_repair.update_notify_state(self.db_path, audio_repair.STATE_KEY, lambda _: "")
+            self.transcode_to_aac.reset_mock()
+            self.probe_audio_format.reset_mock()
+
+    def test_a_failed_transcode_keeps_the_original_and_continues(self) -> None:
+        store = self.stores["s3"]
+        self._add(store, "job1", ".m4a", "eac3")
+        self._add(store, "job2", ".m4a", "eac3")
+        self.transcode_to_aac.side_effect = [RuntimeError("bad file"), DEFAULT]
+        self.transcode_to_aac.return_value = self.root / "fixed.m4a"
+        (self.root / "fixed.m4a").write_bytes(b"aac")
+
+        with self.assertLogs(audio_repair.logger, level="WARNING"):
+            audio_repair.repair_stored_audio(self.db_path, store)
+
+        self.assertEqual(self.client.objects["audio/job1"]["body"], b"eac3")
+        self.assertEqual(self.client.objects["audio/job2"]["body"], b"aac")
+
+    def test_a_storage_error_stops_the_pass_and_it_resumes_where_it_was(self) -> None:
+        store = self.stores["s3"]
+        for n in range(1, 4):
+            self._add(store, f"job{n}", ".m4a", "eac3")
+        real_head = self.client.head_object
+
+        def head_object(Bucket, Key):
+            if Key == "audio/job3":
+                raise FakeClientError("InternalError")
+            return real_head(Bucket, Key)
+
+        with patch.object(audio_repair, "SAVE_EVERY", 1):
+            with (
+                patch.object(self.client, "head_object", side_effect=head_object),
+                self.assertRaises(FakeClientError),
+            ):
+                audio_repair.repair_stored_audio(self.db_path, store)
+            self.assertEqual(get_notify_state(self.db_path, audio_repair.STATE_KEY), "job2")
+            self.probe_audio_format.reset_mock()
+            audio_repair.repair_stored_audio(self.db_path, store)
+
+        self.assertEqual(self.probe_audio_format.call_count, 1)
+        self.assertEqual(self.client.objects["audio/job3"]["body"], b"aac")
+
+    def test_an_interrupted_upload_leaves_the_original_scratch_copy(self) -> None:
+        store = self.stores["s3"]
+        self._add(store, "job1", ".m4a", "eac3")
+
+        def upload_file(filename, bucket, key, ExtraArgs=None, Config=None):
+            self.assertEqual((store.audio_dir() / "job1.m4a").read_bytes(), b"eac3")
+            raise OSError("connection lost")
+
+        with (
+            patch.object(self.client, "upload_file", side_effect=upload_file),
+            self.assertRaises(storage.StorageError),
+        ):
+            audio_repair.repair_stored_audio(self.db_path, store)
+        self.assertEqual(self.client.objects["audio/job1"]["body"], b"eac3")
+
+    def test_the_worker_repairs_audio_the_pass_leaves_to_it(self) -> None:
+        for name, store in self.stores.items():
+            with self.subTest(store=name):
+                self._add(store, name, ".aiff", "pcm_s16be")
+                store.delete_analysis(name)
+                audio_repair.repair_stored_audio(self.db_path, store)
+                self.assertEqual(self._stored(store, name), (".aiff", b"pcm_s16be"))
+                self._run_job(store, name)
+                self.assertEqual(self._stored(store, name), (".m4a", b"aac"))
+            audio_repair.update_notify_state(self.db_path, audio_repair.STATE_KEY, lambda _: "")
+
+    def _run_job(self, store, job_id: str) -> None:
+        def fake_engine(job_id, input_abs, output_abs, env, title, artist):
+            self.assertEqual(input_abs.read_bytes(), b"aac")
+            output_abs.write_text("{}")
+
+        with (
+            patch.object(worker_module, "get_store", return_value=store),
+            patch.object(worker_module, "ENGINE_REPO", self.root),
+            patch.object(worker_module, "_run_engine", side_effect=fake_engine),
+        ):
+            worker_module.run_job(job_id)
+
+    def test_a_track_deleted_during_the_upload_stays_deleted(self) -> None:
+        store = self.stores["s3"]
+        self._add(store, "job1", ".m4a", "eac3")
+        self._add(store, "job2", ".m4a", "eac3")
+        real_upload = self.client.upload_file
+
+        def upload_file(filename, bucket, key, ExtraArgs=None, Config=None):
+            body = Path(filename).read_bytes()
+            if key == "audio/job1":
+                store.delete_audio("job1")
+                delete_job(self.db_path, "job1")
+                self.client._put(key, body, ExtraArgs)
+            else:
+                real_upload(filename, bucket, key, ExtraArgs, Config)
+
+        with patch.object(self.client, "upload_file", side_effect=upload_file):
+            audio_repair.repair_stored_audio(self.db_path, store)
+
+        self.assertFalse(store.has_audio("job1"))
+        self.assertEqual(self.client.objects["audio/job2"]["body"], b"aac")
+
+    def test_a_track_deleted_during_the_transcode_stays_deleted(self) -> None:
+        for name, store in self.stores.items():
+            with self.subTest(store=name):
+                self._add(store, name, ".m4a", "eac3")
+
+                def delete_then_transcode(path: Path) -> Path:
+                    delete_job(self.db_path, name)
+                    return self._transcode(path)
+
+                self.transcode_to_aac.side_effect = delete_then_transcode
+                audio_repair.repair_stored_audio(self.db_path, store)
+                self.assertFalse(store.has_audio(name))
+            audio_repair.update_notify_state(self.db_path, audio_repair.STATE_KEY, lambda _: "")
 
 
 if __name__ == "__main__":

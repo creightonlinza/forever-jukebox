@@ -3011,6 +3011,7 @@ describe("playback loading", () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(fetch).toHaveBeenNthCalledWith(2, "/api/audio/job-complete", {
+      cache: "no-cache",
       signal: undefined,
     });
     expect(context.player.decode).toHaveBeenCalledWith(audioBuffer);

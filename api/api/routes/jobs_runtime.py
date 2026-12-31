@@ -60,6 +60,32 @@ NTFY_TOPIC_ENV = "NTFY_TOPIC_KEY"
 DEFAULT_MAX_UPLOAD_MB = 20
 ALLOWED_UPLOAD_EXTS = {".m4a", ".webm", ".mp3", ".wav", ".flac", ".ogg", ".aac", ".opus", ".aiff"}
 
+# Prefer stereo browser-decodable audio streams over Dolby AC-3 / E-AC-3, IAMF,
+# or DTS surround tracks that browsers reject during Web Audio decoding.
+BROWSER_PLAYABLE_AUDIO_FORMAT = (
+    "bestaudio[acodec!*=?ec-3][acodec!*=?ac-3][acodec!*=?ac3]"
+    "[acodec!*=?iamf][acodec!*=?dts][audio_channels<=?2]"
+    "/bestaudio[acodec^=opus]"
+    "/bestaudio[acodec^=mp4a]"
+    "/bestaudio/best"
+)
+
+# Codecs that Chrome, Firefox and Safari all decode, except inside AIFF (Safari only).
+BROWSER_PLAYABLE_AUDIO_CODECS = frozenset(
+    {
+        "aac",
+        "flac",
+        "mp3",
+        "opus",
+        "pcm_f32le",
+        "pcm_s16le",
+        "pcm_s24le",
+        "pcm_s32le",
+        "pcm_u8",
+        "vorbis",
+    }
+)
+
 logger = get_logger()
 
 
@@ -410,6 +436,89 @@ def probe_audio_duration_seconds(path: Path) -> float | None:
     if not math.isfinite(duration_s) or duration_s <= 0:
         return None
     return duration_s
+
+
+def probe_audio_format(path: Path) -> tuple[str | None, str | None]:
+    """Return FFprobe's container and codec names for the first audio stream."""
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "a:0",
+                "-show_entries",
+                "stream=codec_name:format=format_name",
+                "-of",
+                "default=noprint_wrappers=1",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except Exception:
+        return None, None
+    fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+    return fields.get("format_name"), fields.get("codec_name")
+
+
+def is_browser_playable(container: str | None, codec: str | None) -> bool:
+    """False only for audio known not to decode; an unknown codec gets the benefit of the doubt."""
+    return codec is None or (container != "aiff" and codec in BROWSER_PLAYABLE_AUDIO_CODECS)
+
+
+def transcode_to_aac(path: Path) -> Path:
+    """Write a stereo AAC M4A next to path and return it, leaving the original untouched."""
+    tmp_path = path.with_name(f"{path.stem}.transcode.tmp.m4a")
+    # An ffmpeg orphaned by a killed process may still be writing to this name.
+    tmp_path.unlink(missing_ok=True)
+    try:
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                str(path),
+                "-vn",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ac",
+                "2",
+                "-movflags",
+                "+faststart",
+                str(tmp_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except Exception as exc:
+        tmp_path.unlink(missing_ok=True)
+        raise RuntimeError(f"Audio transcoding failed: {exc}") from exc
+    logger.info("Transcoded %s to browser-playable AAC", path.name)
+    return tmp_path
+
+
+def replace_with_transcode(path: Path, tmp_path: Path) -> Path:
+    """Swap a finished transcode in for path, whose extension may change to .m4a."""
+    target_path = path.with_suffix(".m4a")
+    tmp_path.replace(target_path)
+    if path != target_path:
+        path.unlink(missing_ok=True)
+    return target_path
+
+
+def ensure_browser_playable_audio(path: Path) -> Path:
+    """Transcode audio that browsers can't decode (e.g., E-AC-3 or AIFF); returns the file to use."""
+    if is_browser_playable(*probe_audio_format(path)):
+        return path
+    return replace_with_transcode(path, transcode_to_aac(path))
 
 
 def probe_youtube_duration_seconds(youtube_id: str) -> float | None:
@@ -939,7 +1048,7 @@ def download_source_audio(
     ydl_opts = {
         "quiet": True,
         "skip_download": False,
-        "format": "bestaudio/best",
+        "format": BROWSER_PLAYABLE_AUDIO_FORMAT,
         "noplaylist": True,
         "allowed_extractors": SOURCE_EXTRACTORS,
         "max_filesize": 100 * 1024 * 1024,
@@ -1045,6 +1154,11 @@ def download_source_audio(
     if input_path_obj.resolve() != target_path:
         target_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(input_path_obj), str(target_path))
+    try:
+        target_path = ensure_browser_playable_audio(target_path)
+    except Exception as exc:
+        cleanup_failure(job_id, str(exc), source_provider, owner)
+        return
     try:
         store.save_audio(job_id, target_path)
     except Exception as exc:

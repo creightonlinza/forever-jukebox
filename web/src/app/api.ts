@@ -261,6 +261,8 @@ export async function fetchAudio(
   onProgress?: (fraction: number) => void,
 ) {
   const response = await fetch(`/api/audio/${encodeURIComponent(jobId)}`, {
+    // The server can replace a job's audio, so a cached copy must be revalidated.
+    cache: "no-cache",
     signal,
   });
   if (!response.ok) {

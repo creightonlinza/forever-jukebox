@@ -37,6 +37,7 @@ vi.mock("../playlist", async (importActual) => ({
 vi.mock("../api", async (importActual) => ({
   ...(await importActual<typeof import("../api")>()),
   fetchAnalysis: vi.fn(),
+  fetchAudio: vi.fn(),
   fetchJobBySource: vi.fn(),
   startYoutubeAnalysis: vi.fn(),
 }));
@@ -45,7 +46,12 @@ vi.mock("../ui", async (importActual) => ({
   showToast: vi.fn(),
 }));
 
-import { fetchAnalysis, fetchJobBySource, startYoutubeAnalysis } from "../api";
+import {
+  fetchAnalysis,
+  fetchAudio,
+  fetchJobBySource,
+  startYoutubeAnalysis,
+} from "../api";
 import { showToast } from "../ui";
 import { readCachedTrack } from "../cache";
 import { maybePrepareInstrumentalMode } from "./instrumental";
@@ -54,6 +60,7 @@ import { updateTrackInfo, updateVizVisibility } from "./status-ui";
 import {
   loadQueuedTrack,
   loadTrackByJobId,
+  pollAnalysis,
   tryLoadCachedAudio,
   type PlaybackDeps,
 } from "./track-load";
@@ -420,5 +427,137 @@ describe("job deep links into a saved playlist", () => {
     const { playlist } = useAppStore.getState();
     expect(playlist.tracks.map((track) => track.id)).toEqual([jobA, jobB]);
     expect(playlist.currentIndex).toBe(0);
+  });
+});
+
+describe("audio decode failure loop guards", () => {
+  const jobId = "86448fa8f67e463e9c337c0a22ba198f";
+  const completeResponse = {
+    id: jobId,
+    status: "complete",
+    progress: 100,
+    result: {
+      sections: [],
+      bars: [],
+      beats: [],
+      tatums: [],
+      segments: [],
+      track: { title: "Waters of Nazareth", artist: "Justice", duration: 265 },
+    },
+  };
+
+  function createContextWithDecode(decode: ReturnType<typeof vi.fn>): AppContext {
+    const base = deepStub() as Record<string, unknown>;
+    const player = {
+      decode,
+      getBuffer: vi.fn(() => null),
+      getContext: vi.fn(() => null),
+    };
+    return new Proxy(
+      { player },
+      {
+        get(target, prop) {
+          if (prop in target) {
+            return target[prop as keyof typeof target];
+          }
+          return base[prop as string];
+        },
+      },
+    ) as unknown as AppContext;
+  }
+
+  beforeEach(() => {
+    useAppStore.setState(initialStoreState, true);
+    vi.clearAllMocks();
+    readCachedTrackMock.mockResolvedValue(null as never);
+  });
+
+  it("stops immediately instead of polling forever when audio decoding fails on load", async () => {
+    const decodeError = new Error("Unable to decode audio data");
+    const context = createContextWithDecode(vi.fn().mockRejectedValue(decodeError));
+    vi.mocked(fetchAnalysis).mockResolvedValue(completeResponse as never);
+    vi.mocked(fetchAudio).mockResolvedValue(new ArrayBuffer(16));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const loaded = await loadTrackByJobId(context, deepStub() as PlaybackDeps, jobId);
+
+    expect(loaded).toBe(false);
+    // Analysis and audio are fetched once; no infinite pollAnalysis loop starts.
+    expect(fetchAnalysis).toHaveBeenCalledTimes(1);
+    expect(fetchAudio).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().analysisStatusText()).toContain(
+      "Unable to decode audio data",
+    );
+    warn.mockRestore();
+  });
+
+  it("exits pollAnalysis immediately when a completed track fails to decode", async () => {
+    const decodeError = new Error("Unable to decode audio data");
+    const context = createContextWithDecode(vi.fn().mockRejectedValue(decodeError));
+    vi.mocked(fetchAnalysis).mockResolvedValue(completeResponse as never);
+    vi.mocked(fetchAudio).mockResolvedValue(new ArrayBuffer(16));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await pollAnalysis(context, deepStub() as PlaybackDeps, jobId);
+
+    expect(fetchAnalysis).toHaveBeenCalledTimes(1);
+    expect(fetchAudio).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().analysisPollInFlight).toBe(false);
+    expect(useAppStore.getState().analysisStatusText()).toContain(
+      "Unable to decode audio data",
+    );
+    warn.mockRestore();
+  });
+
+  it("exits pollAnalysis when audio fails to decode during analysis", async () => {
+    const decodeError = new Error("Unable to decode audio data");
+    const context = createContextWithDecode(vi.fn().mockRejectedValue(decodeError));
+    vi.mocked(fetchAnalysis).mockResolvedValue({
+      id: jobId,
+      status: "processing",
+      progress: 50,
+    } as never);
+    vi.mocked(fetchAudio).mockResolvedValue(new ArrayBuffer(16));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await pollAnalysis(context, deepStub() as PlaybackDeps, jobId);
+
+    expect(fetchAnalysis).toHaveBeenCalledTimes(1);
+    expect(fetchAudio).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().analysisStatusText()).toContain(
+      "Unable to decode audio data",
+    );
+    warn.mockRestore();
+  });
+
+  it("caps transient audio fetch retries once analysis is complete", async () => {
+    vi.useFakeTimers();
+    const hadWindow = "window" in globalThis;
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = globalThis;
+    const context = createContextWithDecode(vi.fn());
+    vi.mocked(fetchAnalysis).mockResolvedValue(completeResponse as never);
+    vi.mocked(fetchAudio).mockRejectedValue(new Error("Audio missing (404)"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    try {
+      const pollPromise = pollAnalysis(context, deepStub() as PlaybackDeps, jobId);
+      await vi.runAllTimersAsync();
+      await pollPromise;
+
+      expect(fetchAudio).toHaveBeenCalledTimes(3);
+      expect(useAppStore.getState().analysisPollInFlight).toBe(false);
+      expect(useAppStore.getState().analysisStatusText()).toContain(
+        "Audio missing (404)",
+      );
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+      if (hadWindow) {
+        (globalThis as { window?: unknown }).window = prevWindow;
+      } else {
+        delete (globalThis as { window?: unknown }).window;
+      }
+    }
   });
 });

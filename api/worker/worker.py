@@ -14,6 +14,7 @@ import multiprocessing
 from datetime import datetime, timezone
 from pathlib import Path
 
+from api.audio_repair import make_stored_audio_playable, repair_stored_audio
 from api.db import (
     claim_next_job,
     init_db,
@@ -22,7 +23,14 @@ from api.db import (
     set_job_status,
 )
 from api.routes.jobs_runtime import failure_code_for, log_event
-from api.storage import S3Store, StorageError, backup_databases, discard_job_files, get_store
+from api.storage import (
+    S3Store,
+    StorageError,
+    Store,
+    backup_databases,
+    discard_job_files,
+    get_store,
+)
 from api.utils import get_logger
 
 APP_ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +60,7 @@ STORAGE_RETRY_DELAY_S = 30.0
 STORAGE_RETRY_LIMIT = 5
 # How often a running machine checks whether its database backups are due.
 BACKUP_CHECK_INTERVAL_S = 3600.0
+AUDIO_REPAIR_RETRY_S = 3600.0
 _storage_failures: dict[str, int] = {}
 logger = get_logger("foreverjukebox.worker")
 
@@ -99,6 +108,7 @@ def run_job(
     with store.local_audio(job_id) as input_abs:
         if input_abs is None:
             raise JobFailure("Audio file is missing")
+        input_abs = make_stored_audio_playable(store, job_id, input_abs)
         output_abs = store.analysis_output_path(job_id)
         output_abs.parent.mkdir(parents=True, exist_ok=True)
         _run_engine(job_id, input_abs, output_abs, env, title, artist)
@@ -335,6 +345,24 @@ def start_backup_thread() -> None:
         ).start()
 
 
+def run_audio_repair(store: Store) -> None:
+    """Run the one-time audio repair, retrying later if storage or the database fails."""
+    while True:
+        try:
+            repair_stored_audio(DB_PATH, store)
+            return
+        except Exception:
+            logger.warning("Stored audio repair stopped; retrying later", exc_info=True)
+        time.sleep(AUDIO_REPAIR_RETRY_S)
+
+
+def start_audio_repair_thread() -> None:
+    """Start it after forking worker processes, like the backup thread."""
+    threading.Thread(
+        target=run_audio_repair, args=(get_store(STORAGE_ROOT),), name="audio-repair", daemon=True
+    ).start()
+
+
 def main() -> None:
     get_store(STORAGE_ROOT)
     init_db(DB_PATH)
@@ -348,6 +376,7 @@ def main() -> None:
 
     if WORKER_COUNT <= 1:
         start_backup_thread()
+        start_audio_repair_thread()
         run_worker_loop()
         return
 
@@ -358,6 +387,7 @@ def main() -> None:
         proc.start()
         procs.append(proc)
     start_backup_thread()
+    start_audio_repair_thread()
 
     try:
         for proc in procs:

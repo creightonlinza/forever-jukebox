@@ -421,6 +421,21 @@ describe("playlist handlers", () => {
     expect(togglePlayback).not.toHaveBeenCalled();
   });
 
+  it("stays on a track that fails while polling without starting playback", async () => {
+    useAppStore.setState({
+      playlist: { tracks: [track("a"), track("b")], currentIndex: 0 },
+    });
+    vi.mocked(loadTrackByJobId).mockImplementationOnce(async () => {
+      useAppStore.setState({ lastJobId: "b", audioLoaded: false, analysisLoaded: false });
+      return true;
+    });
+
+    await loadPlaylistIndex(1, { playAfterLoad: true });
+
+    expect(useAppStore.getState().playlist.currentIndex).toBe(1);
+    expect(togglePlayback).not.toHaveBeenCalled();
+  });
+
   it("blocks rapid playlist skips while a playlist load is pending", () => {
     createDeps({
       playlist: {

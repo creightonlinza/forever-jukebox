@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from api.routes import jobs_runtime as jobs_runtime_module
 from api.routes.jobs_runtime import (
+    BROWSER_PLAYABLE_AUDIO_FORMAT,
     SOURCE_EXTRACTORS,
     SourceRejected,
     _download_with_403_retry,
     download_source_audio,
+    ensure_browser_playable_audio,
     normalize_user_source_url,
     resolve_source_info,
 )
@@ -222,6 +226,129 @@ class SourceUrlSafetyTests(unittest.TestCase):
                 jobs_runtime_module.ERROR_UNSUPPORTED_SOURCE
             )
         )
+
+
+class BrowserPlayableAudioTests(unittest.TestCase):
+    def test_download_uses_browser_playable_format_selector(self) -> None:
+        with (
+            patch.object(jobs_runtime_module, "get_store"),
+            patch.object(jobs_runtime_module, "cleanup_failure"),
+            patch.object(
+                jobs_runtime_module, "_download_with_403_retry", side_effect=RuntimeError("stop")
+            ) as download,
+        ):
+            download_source_audio(
+                "job1", "https://www.youtube.com/watch?v=1SEgoi7kjw8", "youtube", "owner"
+            )
+        self.assertEqual(download.call_args.args[1]["format"], BROWSER_PLAYABLE_AUDIO_FORMAT)
+
+    def test_format_selector_skips_surround_ac3_and_eac3(self) -> None:
+        from yt_dlp import YoutubeDL
+
+        with YoutubeDL({"quiet": True, "format": BROWSER_PLAYABLE_AUDIO_FORMAT}) as ydl:
+            selector = ydl.build_format_selector(BROWSER_PLAYABLE_AUDIO_FORMAT)
+            youtube_formats = [
+                {
+                    "format_id": "140",
+                    "ext": "m4a",
+                    "vcodec": "none",
+                    "acodec": "mp4a.40.2",
+                    "abr": 130,
+                    "audio_channels": 2,
+                },
+                {
+                    "format_id": "251",
+                    "ext": "webm",
+                    "vcodec": "none",
+                    "acodec": "opus",
+                    "abr": 151,
+                    "audio_channels": 2,
+                },
+                {
+                    "format_id": "380",
+                    "ext": "m4a",
+                    "vcodec": "none",
+                    "acodec": "ac-3",
+                    "abr": 384,
+                    "audio_channels": 6,
+                },
+                {
+                    "format_id": "328",
+                    "ext": "m4a",
+                    "vcodec": "none",
+                    "acodec": "ec-3",
+                    "abr": 384,
+                    "audio_channels": 6,
+                },
+            ]
+            selected = list(selector({"formats": youtube_formats}))
+            self.assertEqual([item["format_id"] for item in selected], ["251"])
+
+            unknown_codec_formats = [
+                {
+                    "format_id": "sc",
+                    "ext": "mp3",
+                    "vcodec": "none",
+                    "acodec": None,
+                    "abr": 128,
+                }
+            ]
+            selected_unknown = list(selector({"formats": unknown_codec_formats}))
+            self.assertEqual([item["format_id"] for item in selected_unknown], ["sc"])
+
+    def test_ensure_browser_playable_audio_leaves_playable_or_unknown_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            audio_path = Path(tmp) / "track.webm"
+            audio_path.write_bytes(b"opus-bytes")
+
+            with (
+                patch.object(
+                    jobs_runtime_module,
+                    "probe_audio_format",
+                    return_value=("matroska,webm", "opus"),
+                ),
+                patch.object(jobs_runtime_module.subprocess, "run") as run_mock,
+            ):
+                self.assertEqual(ensure_browser_playable_audio(audio_path), audio_path)
+                run_mock.assert_not_called()
+
+            with (
+                patch.object(jobs_runtime_module, "probe_audio_format", return_value=(None, None)),
+                patch.object(jobs_runtime_module.subprocess, "run") as run_mock,
+            ):
+                self.assertEqual(ensure_browser_playable_audio(audio_path), audio_path)
+                run_mock.assert_not_called()
+
+    def test_ensure_browser_playable_audio_transcodes_to_aac_m4a(self) -> None:
+        def fake_ffmpeg(cmd: list[str], **_kwargs: object) -> None:
+            Path(cmd[-1]).write_bytes(b"aac-bytes")
+
+        cases = (
+            ("track.m4a", ("mov,mp4,m4a,3gp,3g2,mj2", "eac3")),
+            ("track.aiff", ("aiff", "pcm_s16be")),
+            # Little-endian AIFF reports the same codec as WAV.
+            ("track.aiff", ("aiff", "pcm_s16le")),
+        )
+        for name, probed in cases:
+            with self.subTest(probed=probed), tempfile.TemporaryDirectory() as tmp:
+                audio_path = Path(tmp) / name
+                audio_path.write_bytes(b"source-bytes")
+
+                with (
+                    patch.object(jobs_runtime_module, "probe_audio_format", return_value=probed),
+                    patch.object(
+                        jobs_runtime_module.subprocess, "run", side_effect=fake_ffmpeg
+                    ) as run_mock,
+                ):
+                    result = ensure_browser_playable_audio(audio_path)
+
+                self.assertEqual(list(Path(tmp).iterdir()), [result])
+                self.assertEqual(result.name, "track.m4a")
+                self.assertEqual(result.read_bytes(), b"aac-bytes")
+                ffmpeg_cmd = run_mock.call_args.args[0]
+                self.assertEqual(ffmpeg_cmd[0], "ffmpeg")
+                self.assertIn("aac", ffmpeg_cmd)
+                self.assertIn("-ac", ffmpeg_cmd)
 
 
 if __name__ == "__main__":
