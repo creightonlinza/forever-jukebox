@@ -56,9 +56,11 @@ export function Faq() {
               }}
             />
           </p>
+          <p>{t("faq.playModesSwitch")}</p>
         </FaqItem>
         <FaqItem title={t("faq.howTitle")}>
           <p>{t("faq.howBody")}</p>
+          <p>{t("faq.howAnalysis")}</p>
           <p>
             <Trans
               i18nKey="faq.sourceBody"
@@ -73,12 +75,19 @@ export function Faq() {
             <li>{t("faq.tuneOpen")}</li>
             <li>{t("faq.tuneThreshold")}</li>
             <li>{t("faq.tuneProbability")}</li>
-            <li>{t("faq.tuneTypes")}</li>
+            <li><Trans i18nKey="faq.tuneMinJump" /></li>
+            <li><Trans i18nKey="faq.tuneOnlyReverse" /></li>
+            <li><Trans i18nKey="faq.tuneRemoveSequential" /></li>
+            <li><Trans i18nKey="faq.tuneHighlightAnchor" /></li>
+            <li><Trans i18nKey="faq.tuneHighlightUpcoming" /></li>
             <li>{t("faq.tuneDelete")}</li>
+            <li>{t("faq.tuneDeleteTouch")}</li>
+            <li>{t("faq.tuneReset")}</li>
           </ul>
         </FaqItem>
         <FaqItem title={t("faq.modesTitle")}>
           <ul>
+            <li>{t("faq.modesOpen")}</li>
             <li><Trans i18nKey="faq.modesTempo" /></li>
             <li><Trans i18nKey="faq.modes8d" /></li>
             <li><Trans i18nKey="faq.modes8bit" /></li>
@@ -94,6 +103,18 @@ export function Faq() {
               />
             </li>
             <li><Trans i18nKey="faq.modesInstrumental" /></li>
+          </ul>
+        </FaqItem>
+        <FaqItem title={t("faq.loadingTitle")}>
+          <ul>
+            <li>{t("faq.loadingAnalyze")}</li>
+            <li>{t("faq.loadingDecode")}</li>
+          </ul>
+        </FaqItem>
+        <FaqItem title={t("faq.toolsTitle")}>
+          <ul>
+            <li>{t("faq.toolsExport")}</li>
+            <li>{t("faq.toolsSleepTimer")}</li>
           </ul>
         </FaqItem>
         <FaqItem title={t("faq.storageTitle")}>

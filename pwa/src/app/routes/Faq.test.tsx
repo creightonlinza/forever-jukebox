@@ -11,10 +11,12 @@ describe("Faq", () => {
   it("renders collapsible sections with only the first open", () => {
     const { container } = render(<Faq />);
     const sections = [...container.querySelectorAll("details")];
-    expect(sections.length).toBe(5);
+    expect(sections.length).toBe(7);
     expect(sections.every((section) => section.getAttribute("name") === "faq")).toBe(true);
     expect(sections.map((section) => section.open)).toEqual([
       true,
+      false,
+      false,
       false,
       false,
       false,
