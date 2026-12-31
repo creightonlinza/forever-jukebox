@@ -12,7 +12,7 @@ __pycache__/
 .env
 
 # Fly.io
-*.toml
+fly*.toml
 
 # Playwright MCP browser-session artifacts (agent scratch, not tests)
 .playwright-mcp/

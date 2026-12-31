@@ -116,7 +116,7 @@ This app expects a JSON object with top-level arrays matching the analysis schem
 If the analysis file nests these arrays under `analysis`, that is also supported.
 
 This UI calls the API via the `/api` prefix (proxied by Vite).
-See `schema.json` at the repo root for the full analysis schema reference.
+See [`engine/schema.json`](../engine/schema.json) for the full analysis schema reference.
 
 ## Admin mode
 

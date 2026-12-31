@@ -86,6 +86,9 @@ these settings, which are ignored until `STORAGE_BACKEND=s3` is set:
 - `AWS_REGION`: optional, defaults to `auto`
 - `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
 
+Docker Compose prefers values exported in your shell over `.env`, so unset any `AWS_*` variables
+that belong to another account.
+
 1. Create a bucket and set those values. On Fly.io, `fly storage create -a <app> -n <bucket>`
    creates a [Tigris](https://fly.io/docs/tigris/) bucket and sets all five as app secrets;
    leave Tigris snapshots off.

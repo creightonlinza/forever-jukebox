@@ -9,49 +9,20 @@ also includes an installable offline PWA.
 It replaces reliance on the deprecated Spotify Audio Analysis engine by
 generating similar beat/segment/section data locally.
 
-## Structure
+Also on Android: [Google Play](https://play.google.com/store/apps/details?id=com.foreverjukebox.app.play)
+(offline only) or [full APK](https://github.com/creightonlinza/forever-jukebox-android/releases/latest)
+(adds Server mode).
 
-- `engine/` — the Forever Jukebox audio analysis engine.
-- `api/` — REST API + worker that calls the engine.
-- `web/` — Web UI.
-- `pwa/` — Offline/local analysis PWA that can also export jukebox audio.
-- `packages/shared/` — Shared jukebox engine/audio/visualization code used by
-  both `web/` and `pwa/` (npm workspace package `@forever-jukebox/shared`).
-- `schema.json` — JSON schema reference for analysis output.
+## Features
 
-## Quick Start
-
-Prereqs: Python 3.11, npm (Node.js), ffmpeg.
-
-All-in-one local dev:
-
-```bash
-./dev.sh
-```
-
-Local dev startup installs missing dependencies by default and does not check for latest versions each run. To force dependency updates locally, temporarily enable the update toggles in `dev.sh` and rerun it.
-
-Then open the web UI at `http://localhost:5173` (the offline PWA also runs, at `http://localhost:5174`).
-
-Tests: each component documents its own (see Standalone Setup below). The
-web UI has unit tests (`cd web && npm test`) and a full-app Playwright e2e
-suite (`cd web && npm run test:e2e`) — see [`web/e2e/README.md`](./web/e2e/README.md).
-
-## Android App (standalone repo)
-
-### Full version (recommended)
-
-[![Download APK](https://img.shields.io/github/v/release/creightonlinza/forever-jukebox-android?style=for-the-badge&logo=android&logoColor=white&label=Download%20APK&color=3ddc84)](https://github.com/creightonlinza/forever-jukebox-android/releases/latest)
-
-On-device analysis and playback, plus Server mode: connect to a running Forever Jukebox server for Top Songs, search and favorites sync. Install the APK manually, then enter the server URL in the app.
-
-### FJ Local (offline only)
-
-<a href="https://play.google.com/store/apps/details?id=com.foreverjukebox.app.play"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" height="60"></a>
-
-On-device analysis and playback only. It does not connect to a server.
-
-Both builds can be installed side by side. Source: [creightonlinza/forever-jukebox-android](https://github.com/creightonlinza/forever-jukebox-android)
+- Three play modes: Jukebox (endless branching playback), Autocanonizer (the song
+  as a canon against itself) and Wub Machine (dubstep remix).
+- Seven visualizations: Arc, Classic, Galaxy, Grid, Infinite, Wave and Spiral.
+- Tuning controls for branch similarity, branch probability and branch filters.
+- Audio modes: Nightcore, Daycore, Vaporwave, 8D Audio, 8-Bit, LoFi, Underwater,
+  Cathedral, More Cowbell, Swing and Instrumental (desktop browsers with WebGPU only).
+- Web UI: search, top tracks, share links and optional favorites sync between devices.
+- Offline PWA: in-browser analysis of local files, with MP3 and WAV export.
 
 ## Docker (production)
 
@@ -126,6 +97,37 @@ Open:
 API routes are under `/api/*`. The Compose file uses a named Docker volume
 (`storage`) to persist `/app/api/storage`.
 
+## Local Development
+
+Prereqs: Python 3.11, npm (Node.js), ffmpeg.
+
+For Spotify search, copy `.env.example` to `.env` and set `SPOTIFY_CLIENT_ID` and
+`SPOTIFY_CLIENT_SECRET`.
+
+All-in-one local dev:
+
+```bash
+./dev.sh
+```
+
+Local dev startup installs missing dependencies by default and does not check for latest versions each run. To force dependency updates locally, temporarily enable the update toggles in `dev.sh` and rerun it.
+
+Then open the web UI at `http://localhost:5173` (the offline PWA also runs, at `http://localhost:5174`).
+
+Tests: each component documents its own (see Standalone Setup below). The
+web UI has unit tests (`cd web && npm test`) and a full-app Playwright e2e
+suite (`cd web && npm run test:e2e`) — see [`web/e2e/README.md`](./web/e2e/README.md).
+
+## Structure
+
+- `engine/` — the Forever Jukebox audio analysis engine.
+- `api/` — REST API + worker that calls the engine.
+- `web/` — Web UI.
+- `pwa/` — Offline/local analysis PWA that can also export jukebox audio.
+- `packages/shared/` — Shared jukebox engine/audio/visualization code used by
+  both `web/` and `pwa/` (npm workspace package `@forever-jukebox/shared`).
+- `engine/schema.json` — JSON schema reference for analysis output.
+
 ## Standalone Setup
 
 - [`engine/README.md`](./engine/README.md)
@@ -133,15 +135,24 @@ API routes are under `/api/*`. The Compose file uses a named Docker volume
 - [`web/README.md`](./web/README.md)
 - [`pwa/README.md`](./pwa/README.md)
 
+## License
+
+The Forever Jukebox source code is under the [MIT License](./LICENSE). Dependencies and
+bundled models keep their own licenses, including:
+
+- Essentia: AGPL-3.0
+- FFmpeg (`@ffmpeg/core`) and Rubber Band (`rubberband-wasm`): GPL
+- madmom models: CC BY-NC-SA 4.0 (non-commercial); see
+  [`THIRD_PARTY.md`](./pwa/public/madmom/LICENSES/THIRD_PARTY.md)
+
 ## Credits
 
-- The Infinite Jukebox (Paul Lamere): original interactive concept and UX inspiration.
+- The Infinite Jukebox (Paul Lamere): original concept.
 - The Echo Nest / Spotify Audio Analysis: foundational analysis schema and ideas.
 - EternalJukebox: keeping the dream alive.
 - madmom-beats-lite: parity-safe beat/downbeat extraction package.
 - Essentia: audio features and DSP toolkits.
 - yt-dlp: YouTube search metadata and audio.
-- OpenAI Codex (GPT-5): implementation guidance and tooling.
 
 ## Star History
 
