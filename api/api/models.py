@@ -206,7 +206,7 @@ class FavoriteTrack(BaseModel):
 
     _clean = field_validator("title", "artist", mode="before")(clean_track_text)
 
-    # Installed Android versions require the job id under this name.
+    # Installed Android versions require the job id under this name. Sent in replies, not stored.
     @computed_field
     @property
     def uniqueSongId(self) -> str:

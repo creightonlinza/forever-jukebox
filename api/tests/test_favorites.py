@@ -165,6 +165,28 @@ class FavoriteTrackModelTests(unittest.TestCase):
                 self.assertEqual((dumped["jobId"], dumped["uniqueSongId"]), ("abc", "abc"))
                 self.assertNotIn("sourceType", dumped)
 
+    def test_saves_store_only_job_id_and_replies_send_both_names(self) -> None:
+        request = FavoritesSyncRequest.model_validate(
+            {"favorites": [{"uniqueSongId": "abc", "title": "T", "artist": "A"}]}
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "favorites.db"
+            init_favorites_db(db_path)
+            with (
+                patch.dict(os.environ, {"ALLOW_FAVORITES_SYNC": "true"}, clear=True),
+                patch.object(favorites_routes, "FAVORITES_DB_PATH", db_path),
+                patch.object(favorites_routes, "create_unique_code", return_value="code"),
+            ):
+                for save in (
+                    lambda: favorites_routes.create_favorites_sync(request),
+                    lambda: favorites_routes.update_favorites_sync("code", request),
+                ):
+                    [sent] = json.loads(save().body)["favorites"]
+                    [stored] = load_favorites(db_path, "code") or []
+                    self.assertEqual((sent["jobId"], sent["uniqueSongId"]), ("abc", "abc"))
+                    self.assertEqual(stored["jobId"], "abc")
+                    self.assertNotIn("uniqueSongId", stored)
+
     def test_stored_legacy_favorites_are_returned_with_both_names(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             db_path = Path(temp_dir) / "favorites.db"
