@@ -117,7 +117,7 @@ test.describe("a track keeps its tuning in every play mode", () => {
     test.setTimeout(240_000);
     await page.goto("/");
     await page.evaluate((track) => {
-      const favorite = { uniqueSongId: track.id, title: track.title, artist: "", duration: null, sourceType: "youtube" };
+      const favorite = { jobId: track.id, title: track.title, artist: "", duration: null };
       localStorage.setItem(
         "fj-favorites",
         JSON.stringify([{ ...favorite, tuningParams: "am=swing", playMode: "autocanonizer" }]),

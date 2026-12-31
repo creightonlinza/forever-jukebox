@@ -64,7 +64,6 @@ describe("PlayMenu", () => {
         favoriteToggleBusy: false,
         lastTrackId: "track1",
         lastJobId: "job1",
-        lastSourceProvider: null,
         appConfig: {
           allow_user_upload: false,
           allow_user_url: false,
@@ -132,11 +131,10 @@ describe("PlayMenu", () => {
       useAppStore.setState({
         favorites: [
           {
-            uniqueSongId: "track1",
+            jobId: "track1",
             title: "Song",
             artist: "Artist",
             duration: null,
-            sourceType: "youtube",
           },
         ],
       });
@@ -232,7 +230,7 @@ describe("PlayMenu", () => {
     render(<PlayMenu />);
     await userEvent.click(document.getElementById("delete-job")!);
     expect(useAppStore.getState().deleteConfirmOpen).toBe(true);
-    await userEvent.click(document.getElementById("delete-confirm-delete")!);
+    await userEvent.click(document.getElementById("delete-confirm-accept")!);
     await waitFor(() => {
       expect(h.performDelete).toHaveBeenCalledWith({
         jobId: "job1",
@@ -255,7 +253,7 @@ describe("PlayMenu", () => {
     // no longer matches the snapshot frozen at modal-open.
     h.getPendingDelete.mockReturnValue({ jobId: "job2", trackId: "track2", adminKey: null });
 
-    await userEvent.click(document.getElementById("delete-confirm-delete")!);
+    await userEvent.click(document.getElementById("delete-confirm-accept")!);
     await waitFor(() => {
       expect(useAppStore.getState().deleteConfirmOpen).toBe(false);
     });
@@ -274,7 +272,7 @@ describe("PlayMenu", () => {
     });
     render(<PlayMenu />);
     await userEvent.click(document.getElementById("delete-job")!);
-    const deleteButton = document.getElementById("delete-confirm-delete")!;
+    const deleteButton = document.getElementById("delete-confirm-accept")!;
 
     await userEvent.click(deleteButton);
     // Second click while the first delete is still pending must be ignored.

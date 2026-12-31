@@ -223,7 +223,7 @@ curl -X DELETE "/api/reports/<id>" -H "X-Admin-Key: $ADMIN_KEY"
 Create a favorites sync code:
 
 ```bash
-curl -X POST "/api/favorites/sync" -H "Content-Type: application/json" -d '{"favorites":[{"uniqueSongId":"youtube:dQw4w9WgXcQ","title":"Never Gonna Give You Up","artist":"Rick Astley","duration":213,"sourceType":"youtube"}]}'
+curl -X POST "/api/favorites/sync" -H "Content-Type: application/json" -d '{"favorites":[{"jobId":"0123456789abcdef0123456789abcdef","title":"Never Gonna Give You Up","artist":"Rick Astley","duration":213}]}'
 ```
 
 Favorites sync payloads may include up to the configured `max_favorites` app-config value, which defaults to 150.
@@ -231,7 +231,7 @@ Favorites sync payloads may include up to the configured `max_favorites` app-con
 Update favorites for an existing sync code:
 
 ```bash
-curl -X PUT "/api/favorites/sync/bison-laser-sunset" -H "Content-Type: application/json" -d '{"favorites":[{"uniqueSongId":"youtube:dQw4w9WgXcQ","title":"Never Gonna Give You Up","artist":"Rick Astley","duration":213,"sourceType":"youtube"}]}'
+curl -X PUT "/api/favorites/sync/bison-laser-sunset" -H "Content-Type: application/json" -d '{"favorites":[{"jobId":"0123456789abcdef0123456789abcdef","title":"Never Gonna Give You Up","artist":"Rick Astley","duration":213}]}'
 ```
 
 Fetch favorites by sync code:

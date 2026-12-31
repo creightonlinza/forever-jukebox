@@ -11,8 +11,6 @@ import {
   hasInactiveSavedPlaylist,
   loadPlaylist,
   movePlaylistTrack,
-  normalizePlaylistSourceType,
-  playlistTrackKey,
   removePlaylistTrack,
   replaceActivePlaylistTrack,
   replacedPlaylistTrackTitle,
@@ -40,13 +38,9 @@ function setLocalStorage() {
 const jobA = "a".repeat(32);
 const jobB = "b".repeat(32);
 
-function track(
-  id: string,
-  sourceType: PlaylistTrack["sourceType"] = "youtube",
-): PlaylistTrack {
+function track(id: string): PlaylistTrack {
   return {
     id,
-    sourceType,
     title: `Track ${id}`,
     artist: "Artist",
     duration: null,
@@ -56,11 +50,6 @@ function track(
 describe("playlist", () => {
   beforeEach(() => {
     setLocalStorage();
-  });
-
-  it("uses source type and trimmed id for duplicate keys", () => {
-    expect(playlistTrackKey(track(" abc "))).toBe("youtube:abc");
-    expect(playlistTrackKey(track("abc", "upload"))).toBe("upload:abc");
   });
 
   it("initializes from the current track and added track", () => {
@@ -137,7 +126,6 @@ describe("playlist", () => {
     const playlist = { tracks: [track("a"), track("b")], currentIndex: 1 };
     expect(replacedPlaylistTrackTitle(playlist, track("c"))).toBe("Track b");
     expect(replacedPlaylistTrackTitle(playlist, track("b"))).toBeNull();
-    expect(replacedPlaylistTrackTitle(playlist, track("b", "upload"))).toBeNull();
     expect(replacedPlaylistTrackTitle({ ...playlist, currentIndex: -1 }, track("c"))).toBeNull();
     expect(replacedPlaylistTrackTitle({ tracks: [track("a")], currentIndex: 0 }, track("c"))).toBeNull();
   });
@@ -158,10 +146,18 @@ describe("playlist", () => {
     expect(loadPlaylist().resumeIndex).toBe(1);
   });
 
-  it("normalizes unknown source providers to youtube", () => {
-    expect(normalizePlaylistSourceType("bandcamp")).toBe("bandcamp");
-    expect(normalizePlaylistSourceType("spotify")).toBe("youtube");
-    expect(normalizePlaylistSourceType(null)).toBe("youtube");
+  it("loads saved entries that carry a source type, one per job", () => {
+    const tracks = [
+      { ...track(jobA), sourceType: "youtube" },
+      { ...track(jobA), sourceType: "upload" },
+      { ...track(jobB), sourceType: "upload" },
+    ];
+    localStorage.setItem(PLAYLIST_STORAGE_KEY, JSON.stringify({ tracks, lastIndex: 2 }));
+    expect(loadPlaylist()).toEqual({
+      tracks: [track(jobA), track(jobB)],
+      currentIndex: -1,
+      resumeIndex: 1,
+    });
   });
 
   it("removes non-current tracks and adjusts current index", () => {
@@ -307,7 +303,7 @@ describe("playlist", () => {
     const store = setLocalStorage();
     localStorage.setItem(
       PLAYLIST_STORAGE_KEY,
-      JSON.stringify({ tracks: [{ id: "", sourceType: "youtube" }] }),
+      JSON.stringify({ tracks: [{ id: "" }] }),
     );
 
     expect(loadPlaylist()).toEqual(emptyPlaylist());

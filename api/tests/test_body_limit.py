@@ -170,14 +170,14 @@ class BodySizeLimitTest(unittest.TestCase):
 
 class FavoriteTrackLimitsTest(unittest.TestCase):
     def test_text_fields_are_cleaned_and_truncated(self) -> None:
-        track = FavoriteTrack(uniqueSongId="abc", title="t\u202e" + "x" * 300, artist="A\x00B")
+        track = FavoriteTrack(jobId="abc", title="t\u202e" + "x" * 300, artist="A\x00B")
         self.assertEqual(len(track.title), 200)
         self.assertTrue(track.title.startswith("tx"))
         self.assertEqual(track.artist, "AB")
 
     def test_oversized_id_is_rejected(self) -> None:
         with self.assertRaises(ValidationError):
-            FavoriteTrack(uniqueSongId="a" * 201, title="t", artist="a")
+            FavoriteTrack(jobId="a" * 201, title="t", artist="a")
 
 
 if __name__ == "__main__":

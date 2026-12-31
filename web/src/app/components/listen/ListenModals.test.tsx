@@ -376,8 +376,8 @@ describe("InfoModal", () => {
 
 describe("PlaylistModal", () => {
   const tracks = [
-    { id: "a", sourceType: "youtube" as const, title: "Song A", artist: "A", duration: null },
-    { id: "b", sourceType: "youtube" as const, title: "Song B", artist: "B", duration: null },
+    { id: "a", title: "Song A", artist: "A", duration: null },
+    { id: "b", title: "Song B", artist: "B", duration: null },
   ];
 
   it("lets the current track be picked again when its load failed", () => {

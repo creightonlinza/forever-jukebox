@@ -23,11 +23,10 @@ from api.routes import favorites as favorites_routes
 
 def _favorite(index: int) -> FavoriteTrack:
     return FavoriteTrack(
-        uniqueSongId=f"youtube:{index}",
+        jobId=f"youtube:{index}",
         title=f"Track {index}",
         artist="Artist",
         duration=180,
-        sourceType="youtube",
     )
 
 
@@ -126,11 +125,10 @@ class FavoriteTrackModelTests(unittest.TestCase):
             db_path = Path(temp_dir) / "favorites.db"
             init_favorites_db(db_path)
             favorite = FavoriteTrack(
-                uniqueSongId="youtube:1",
+                jobId="youtube:1",
                 title="Track",
                 artist="Artist",
                 duration=180,
-                sourceType="youtube",
                 tuningParams="jb=1&thresh=30&ab=7",
                 playMode="autocanonizer",
             )
@@ -154,16 +152,63 @@ class FavoriteTrackModelTests(unittest.TestCase):
 
     def test_legacy_favorite_without_play_mode_defaults_to_none(self) -> None:
         favorite = FavoriteTrack(
-            uniqueSongId="youtube:1", title="Track", artist="Artist"
+            jobId="youtube:1", title="Track", artist="Artist"
         )
         self.assertIsNone(favorite.model_dump()["playMode"])
+
+    def test_legacy_job_id_name_is_accepted_and_still_sent(self) -> None:
+        for name in ("jobId", "uniqueSongId"):
+            with self.subTest(name=name):
+                dumped = FavoriteTrack.model_validate(
+                    {name: "abc", "title": "T", "artist": "A", "sourceType": "youtube"}
+                ).model_dump()
+                self.assertEqual((dumped["jobId"], dumped["uniqueSongId"]), ("abc", "abc"))
+                self.assertNotIn("sourceType", dumped)
+
+    def test_saves_store_only_job_id_and_replies_send_both_names(self) -> None:
+        request = FavoritesSyncRequest.model_validate(
+            {"favorites": [{"uniqueSongId": "abc", "title": "T", "artist": "A"}]}
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "favorites.db"
+            init_favorites_db(db_path)
+            with (
+                patch.dict(os.environ, {"ALLOW_FAVORITES_SYNC": "true"}, clear=True),
+                patch.object(favorites_routes, "FAVORITES_DB_PATH", db_path),
+                patch.object(favorites_routes, "create_unique_code", return_value="code"),
+            ):
+                for save in (
+                    lambda: favorites_routes.create_favorites_sync(request),
+                    lambda: favorites_routes.update_favorites_sync("code", request),
+                ):
+                    [sent] = json.loads(save().body)["favorites"]
+                    [stored] = load_favorites(db_path, "code") or []
+                    self.assertEqual((sent["jobId"], sent["uniqueSongId"]), ("abc", "abc"))
+                    self.assertEqual(stored["jobId"], "abc")
+                    self.assertNotIn("uniqueSongId", stored)
+
+    def test_stored_legacy_favorites_are_returned_with_both_names(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = Path(temp_dir) / "favorites.db"
+            init_favorites_db(db_path)
+            save_favorites(
+                db_path, "old-code", [{"uniqueSongId": "abc", "title": "T", "artist": "A"}]
+            )
+            with (
+                patch.dict(os.environ, {"ALLOW_FAVORITES_SYNC": "true"}, clear=True),
+                patch.object(favorites_routes, "FAVORITES_DB_PATH", db_path),
+            ):
+                response = favorites_routes.get_favorites_sync("old-code")
+
+        [favorite] = json.loads(response.body)["favorites"]
+        self.assertEqual((favorite["jobId"], favorite["uniqueSongId"]), ("abc", "abc"))
 
     def test_unknown_fields_are_dropped(self) -> None:
         # extra="ignore": the server stores only the fields it models, so a
         # future/rogue client field never lands in the sync blob.
         parsed = FavoriteTrack.model_validate(
             {
-                "uniqueSongId": "youtube:1",
+                "jobId": "youtube:1",
                 "title": "Track",
                 "artist": "Artist",
                 "playMode": "jukebox",
@@ -178,7 +223,7 @@ class FavoriteTrackModelTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             FavoriteTrack.model_validate(
                 {
-                    "uniqueSongId": "youtube:1",
+                    "jobId": "youtube:1",
                     "title": "Track",
                     "artist": "Artist",
                     "playMode": "bogus-mode",
@@ -202,11 +247,11 @@ class FavoritesTimestampTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             db_path = Path(temp_dir) / "favorites.db"
             init_favorites_db(db_path)
-            save_favorites(db_path, "code-a", [{"uniqueSongId": "a"}])
+            save_favorites(db_path, "code-a", [{"jobId": "a"}])
             created, updated = self._row(db_path, "code-a")
             self.assertEqual(created, updated)
 
-            self.assertTrue(update_favorites(db_path, "code-a", [{"uniqueSongId": "b"}]))
+            self.assertTrue(update_favorites(db_path, "code-a", [{"jobId": "b"}]))
             created_after, updated_after = self._row(db_path, "code-a")
             self.assertEqual(created_after, created)
             self.assertGreater(updated_after, updated)

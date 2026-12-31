@@ -93,7 +93,7 @@ test.describe("full YouTube analysis flow", () => {
     await expect(page.locator("#delete-confirm-modal")).toHaveClass(
       /\bopen\b/,
     );
-    await page.locator("#delete-confirm-delete").click();
+    await page.locator("#delete-confirm-accept").click();
     await expectToast(page, "Deleted track");
     // back on the top tab, and the job really is gone server-side
     await expect(page.locator('[data-tab-panel="top"]')).toBeVisible();

@@ -6,6 +6,7 @@ import {
 } from "./api";
 import {
   addFavorite,
+  clearFavoritesSyncCode,
   favoriteToPlaylistTrack,
   isFavorite,
   maxFavorites,
@@ -43,11 +44,8 @@ export function toggleFavorite(): void {
   void handleFavoriteToggle();
 }
 
-export function selectFavorite(
-  favoriteId: string,
-  sourceType: FavoriteTrack["sourceType"],
-): void {
-  handleFavoriteSelect(favoriteId, sourceType);
+export function selectFavorite(favoriteId: string): void {
+  handleFavoriteSelect(favoriteId);
 }
 
 // Favorites state machine + the Listen-panel star button. The Top Tracks
@@ -85,6 +83,9 @@ export async function refreshFavoritesFromSync() {
     }
     try {
       const items = await fetchFavoritesSync(code);
+      if (useAppStore.getState().favoritesSyncCode !== code) {
+        return;
+      }
       const favorites = normalizeFavoritesFromSync(items);
       updateFavorites(favorites, { sync: false });
       showToast(i18n.t("favorites.refreshed"), { icon: "cloud_done" });
@@ -94,24 +95,70 @@ export async function refreshFavoritesFromSync() {
     }
   }
 
-  // Fetches the synced list, confirms with the user, then replaces local
-  // favorites and stores the code. The React enter-modal renders statuses.
-export async function enterSyncCode(
-  code: string,
-): Promise<"replaced" | "cancelled"> {
-    const items = await fetchFavoritesSync(code);
-    const favorites = normalizeFavoritesFromSync(items);
-    const shouldReplace = window.confirm(
-      i18n.t("favorites.replaceConfirm"),
-    );
-    if (!shouldReplace) {
-      return "cancelled";
-    }
+export type SyncCodePreview = {
+  code: string;
+  favorites: FavoriteTrack[];
+  localOnly: FavoriteTrack[];
+  room: number;
+};
+
+// Compares a code's cloud list with this device without changing either.
+export async function previewSyncCode(code: string): Promise<SyncCodePreview> {
     const normalizedCode = code.trim().toLowerCase();
-    useAppStore.setState({ favoritesSyncCode: normalizedCode });
-    saveFavoritesSyncCode(normalizedCode);
+    const favorites = normalizeFavoritesFromSync(
+      await fetchFavoritesSync(normalizedCode),
+    );
+    const localOnly = useAppStore
+      .getState()
+      .favorites.filter((item) => !isFavorite(favorites, item.jobId));
+    return {
+      code: normalizedCode,
+      favorites,
+      localOnly,
+      room: maxFavorites() - favorites.length,
+    };
+  }
+
+// Adopts a code and its list, keeping favorites added here since the preview.
+export function connectSyncCode(
+  preview: SyncCodePreview,
+  favorites = preview.favorites,
+) {
+    const known = [...preview.favorites, ...preview.localOnly];
+    const addedMeanwhile = useAppStore
+      .getState()
+      .favorites.filter((item) => !isFavorite(known, item.jobId));
+    useAppStore.setState({ favoritesSyncCode: preview.code });
+    saveFavoritesSyncCode(preview.code);
     updateFavorites(favorites, { sync: false });
-    return "replaced";
+    if (addedMeanwhile.length > 0) {
+      updateFavorites(
+        addedMeanwhile.reduce(
+          (items, item) => addFavorite(items, item).favorites,
+          favorites,
+        ),
+      );
+    }
+  }
+
+// Adds this device's missing favorites to the cloud list, up to the limit.
+// If more would be dropped than `shown` disclosed, returns the new preview instead.
+export async function combineSyncCode(
+  shown: SyncCodePreview,
+): Promise<SyncCodePreview | null> {
+    const preview = await previewSyncCode(shown.code);
+    const droppedCount = ({ localOnly, room }: SyncCodePreview) =>
+      Math.max(0, localOnly.length - room);
+    if (droppedCount(preview) > droppedCount(shown)) {
+      return preview;
+    }
+    const combined = [
+      ...preview.favorites,
+      ...preview.localOnly.slice(0, preview.room),
+    ];
+    await updateFavoritesSync(preview.code, combined);
+    connectSyncCode(preview, combined);
+    return null;
   }
 
 export async function createSyncCode(): Promise<string> {
@@ -129,10 +176,17 @@ export async function createSyncCode(): Promise<string> {
     return code;
   }
 
+// Forgets the code on this device only; the cloud copy stays for other devices.
+export function stopFavoritesSync() {
+    pendingSyncDelta = null;
+    useAppStore.setState({ favoritesSyncCode: null });
+    clearFavoritesSyncCode();
+  }
+
   function normalizeFavoritesFromSync(items: FavoriteTrack[]) {
     const normalized: FavoriteTrack[] = [];
     for (const item of items) {
-      if (!isLikelyJobId(item?.uniqueSongId)) {
+      if (!isLikelyJobId(item?.jobId)) {
         continue;
       }
       const title =
@@ -144,23 +198,15 @@ export async function createSyncCode(): Promise<string> {
         typeof item.duration === "number" && Number.isFinite(item.duration)
           ? item.duration
           : null;
-      const sourceType =
-        item.sourceType === "upload" ||
-          item.sourceType === "youtube" ||
-          item.sourceType === "soundcloud" ||
-          item.sourceType === "bandcamp"
-          ? item.sourceType
-          : "youtube";
       const tuningParams =
         typeof item.tuningParams === "string" && item.tuningParams.trim()
           ? item.tuningParams.trim()
           : null;
       const entry: FavoriteTrack = {
-        uniqueSongId: item.uniqueSongId,
+        jobId: item.jobId,
         title,
         artist,
         duration,
-        sourceType,
         tuningParams,
       };
       const playMode = storedPlayMode(item.playMode ?? "jukebox");
@@ -219,18 +265,18 @@ export function updateFavorites(
   ): FavoritesDelta {
     const removedIds = new Set<string>(base.removedIds);
     next.removedIds.forEach((id) => removedIds.add(id));
-    next.added.forEach((item) => removedIds.delete(item.uniqueSongId));
+    next.added.forEach((item) => removedIds.delete(item.jobId));
 
     const addedById = new Map<string, FavoriteTrack>();
-    base.added.forEach((item) => addedById.set(item.uniqueSongId, item));
-    next.added.forEach((item) => addedById.set(item.uniqueSongId, item));
+    base.added.forEach((item) => addedById.set(item.jobId, item));
+    next.added.forEach((item) => addedById.set(item.jobId, item));
     removedIds.forEach((id) => addedById.delete(id));
 
     const updatedById = new Map<string, FavoriteTrack>();
-    base.updated.forEach((item) => updatedById.set(item.uniqueSongId, item));
-    next.updated.forEach((item) => updatedById.set(item.uniqueSongId, item));
+    base.updated.forEach((item) => updatedById.set(item.jobId, item));
+    next.updated.forEach((item) => updatedById.set(item.jobId, item));
     next.removedIds.forEach((id) => updatedById.delete(id));
-    next.added.forEach((item) => updatedById.delete(item.uniqueSongId));
+    next.added.forEach((item) => updatedById.delete(item.jobId));
     updatedById.forEach((item, id) => {
       if (addedById.has(id)) {
         addedById.set(id, item);
@@ -256,7 +302,9 @@ export function updateFavorites(
       const serverFavorites = normalizeFavoritesFromSync(remoteItems);
       const merged = applyFavoritesDelta(serverFavorites, delta);
       const response = await updateFavoritesSync(code, merged);
-      if (Array.isArray(response.favorites)) {
+      // Local edits made after sync stops are not queued, so skip the echo.
+      const stillSyncing = useAppStore.getState().favoritesSyncCode === code;
+      if (stillSyncing && Array.isArray(response.favorites)) {
         const normalized = normalizeFavoritesFromSync(response.favorites);
         updateFavorites(normalized, { sync: false });
       }
@@ -313,7 +361,6 @@ export function updateFavorites(
       a.title === b.title &&
       a.artist === b.artist &&
       a.duration === b.duration &&
-      a.sourceType === b.sourceType &&
       normalizeTuningParamsField(a.tuningParams) ===
         normalizeTuningParamsField(b.tuningParams) &&
       (a.playMode ?? "jukebox") === (b.playMode ?? "jukebox")
@@ -326,8 +373,8 @@ export function updateFavorites(
   ): FavoritesDelta {
     const prevMap = new Map<string, FavoriteTrack>();
     const nextMap = new Map<string, FavoriteTrack>();
-    prevFavorites.forEach((item) => prevMap.set(item.uniqueSongId, item));
-    nextFavorites.forEach((item) => nextMap.set(item.uniqueSongId, item));
+    prevFavorites.forEach((item) => prevMap.set(item.jobId, item));
+    nextFavorites.forEach((item) => nextMap.set(item.jobId, item));
     const added: FavoriteTrack[] = [];
     const removedIds = new Set<string>();
     const updated: FavoriteTrack[] = [];
@@ -352,17 +399,17 @@ export function updateFavorites(
     delta: FavoritesDelta,
   ): FavoriteTrack[] {
     let next = serverFavorites.filter(
-      (item) => !delta.removedIds.has(item.uniqueSongId),
+      (item) => !delta.removedIds.has(item.jobId),
     );
     for (const favorite of delta.added) {
-      if (next.some((item) => item.uniqueSongId === favorite.uniqueSongId)) {
+      if (next.some((item) => item.jobId === favorite.jobId)) {
         continue;
       }
       next.push(favorite);
     }
     for (const favorite of delta.updated) {
       const index = next.findIndex(
-        (item) => item.uniqueSongId === favorite.uniqueSongId,
+        (item) => item.jobId === favorite.jobId,
       );
       if (index >= 0) {
         next[index] = favorite;
@@ -381,23 +428,7 @@ export function updateFavorites(
 
   function getCurrentFavoriteMatch() {
     const currentId = getCurrentFavoriteId();
-    return useAppStore.getState().favorites.find((item) => item.uniqueSongId === currentId);
-  }
-
-  function getCurrentFavoriteSourceType(): FavoriteTrack["sourceType"] {
-    const sourceProvider = useAppStore.getState().lastSourceProvider;
-    if (
-      sourceProvider === "upload" ||
-      sourceProvider === "youtube" ||
-      sourceProvider === "soundcloud" ||
-      sourceProvider === "bandcamp"
-    ) {
-      return sourceProvider;
-    }
-    if (!useAppStore.getState().lastTrackId) {
-      return "upload";
-    }
-    return "youtube";
+    return useAppStore.getState().favorites.find((item) => item.jobId === currentId);
   }
 
   // The React play menu derives the star button from the store
@@ -407,13 +438,6 @@ export function updateFavorites(
   }
 
 export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
-    const provider =
-      response.source_provider === "upload" ||
-      response.source_provider === "youtube" ||
-      response.source_provider === "soundcloud" ||
-      response.source_provider === "bandcamp"
-        ? response.source_provider
-        : null;
     const favoriteId = response.id;
     if (!favoriteId || useAppStore.getState().pendingAutoFavoriteId !== favoriteId) {
       return;
@@ -424,13 +448,11 @@ export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
     }
     const title = useAppStore.getState().trackTitle || i18n.t("common.untitled");
     const artist = useAppStore.getState().trackArtist || "";
-    const inferredSourceType = provider ?? (response.source_id ? "youtube" : "upload");
     const track: FavoriteTrack = {
-      uniqueSongId: favoriteId,
+      jobId: favoriteId,
       title,
       artist,
       duration: useAppStore.getState().trackDurationSec,
-      sourceType: inferredSourceType,
       tuningParams: syncTuningParamsState(getAppContext()),
     };
     const result = addFavorite(useAppStore.getState().favorites, track);
@@ -441,12 +463,9 @@ export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
 
   // Selecting a favorite row in the React panel: apply its tuning params,
   // navigate to the play tab and load it.
-  function handleFavoriteSelect(
-    favoriteId: string,
-    sourceTypeRaw: string,
-  ) {
+  function handleFavoriteSelect(favoriteId: string) {
     const favorite = useAppStore.getState().favorites.find(
-      (item) => item.uniqueSongId === favoriteId,
+      (item) => item.jobId === favoriteId,
     );
     // Restore the mode the track was favorited in (older favorites have no
     // playMode and fall back to jukebox). setPlayMode runs before the play-tab
@@ -456,19 +475,10 @@ export function maybeAutoFavoriteUserSupplied(response: AnalysisComplete) {
       setPlayMode(desiredMode);
     }
     useAppStore.setState({ tuningParams: favorite?.tuningParams ?? null });
-    const sourceType: FavoriteTrack["sourceType"] =
-      sourceTypeRaw === "upload" ||
-      sourceTypeRaw === "youtube" ||
-      sourceTypeRaw === "soundcloud" ||
-      sourceTypeRaw === "bandcamp"
-        ? sourceTypeRaw
-        : "youtube";
     useAppStore
       .getState()
       .navigateToTabWithState("play", { trackId: favoriteId });
-    const selectedTrack = favorite
-      ? favoriteToPlaylistTrack(favorite, sourceType)
-      : null;
+    const selectedTrack = favorite ? favoriteToPlaylistTrack(favorite) : null;
     const deps = getPlaybackDeps();
     if (!deps) {
       return;
@@ -505,7 +515,7 @@ export function removeFavoriteWithToast(favoriteId: string) {
         setFavoriteToggleLoading(true);
       }
       try {
-        updateFavorites(removeFavorite(useAppStore.getState().favorites, currentFavorite.uniqueSongId));
+        updateFavorites(removeFavorite(useAppStore.getState().favorites, currentFavorite.jobId));
         showFavoriteToast(i18n.t("favorites.removed"));
         if (showLoading) {
           await waitForFavoritesSyncIdle();
@@ -520,11 +530,10 @@ export function removeFavoriteWithToast(favoriteId: string) {
     const title = useAppStore.getState().trackTitle || i18n.t("common.untitled");
     const artist = useAppStore.getState().trackArtist || "";
     const track: FavoriteTrack = {
-      uniqueSongId: currentId,
+      jobId: currentId,
       title,
       artist,
       duration: useAppStore.getState().trackDurationSec,
-      sourceType: getCurrentFavoriteSourceType(),
       tuningParams: syncTuningParamsState(getAppContext()),
       // Only the non-default mode is stored; absence means jukebox.
       playMode: storedPlayMode(useAppStore.getState().playMode),
@@ -584,13 +593,13 @@ export function removeFavoriteWithToast(favoriteId: string) {
     try {
       updateFavorites(
         useAppStore.getState().favorites.map((item) =>
-          item.uniqueSongId === currentFavorite.uniqueSongId
+          item.jobId === currentFavorite.jobId
             ? { ...item, tuningParams, playMode }
             : item,
         ),
       );
       trackEvent("favorite_update", {
-        track_id: currentFavorite.uniqueSongId,
+        track_id: currentFavorite.jobId,
         track_title: currentFavorite.title,
       });
       showFavoriteToast(i18n.t("favorites.tuningUpdated"));

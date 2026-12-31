@@ -527,7 +527,7 @@ class FavoritesPruneTests(unittest.TestCase):
         return db_path, storage_root, favorites_path
 
     def _favorite(self, job_id: str) -> dict:
-        return {"uniqueSongId": job_id, "title": "T", "artist": "A", "sourceType": "youtube"}
+        return {"jobId": job_id, "title": "T", "artist": "A"}
 
     def test_cleanup_prunes_favorites_for_jobs_it_deletes(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -537,7 +537,7 @@ class FavoritesPruneTests(unittest.TestCase):
             save_favorites(
                 favorites_path,
                 "code-a",
-                [self._favorite("doomed"), self._favorite("kept")],
+                [{"uniqueSongId": "doomed", "title": "T", "artist": "A"}, self._favorite("kept")],
             )
 
             response = execute_cleanup(db_path, storage_root, CLEANUP_POLICY_DAYS, favorites_path)
@@ -545,7 +545,7 @@ class FavoritesPruneTests(unittest.TestCase):
             self.assertEqual(response.deleted_jobs, 1)
             self.assertEqual(response.pruned_favorites, 1)
             remaining = load_favorites(favorites_path, "code-a")
-            self.assertEqual([item["uniqueSongId"] for item in remaining], ["kept"])
+            self.assertEqual([item["jobId"] for item in remaining], ["kept"])
 
     def test_cleanup_prunes_favorites_orphaned_by_earlier_admin_deletes(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -563,7 +563,7 @@ class FavoritesPruneTests(unittest.TestCase):
             self.assertEqual(response.deleted_jobs, 0)
             self.assertEqual(response.pruned_favorites, 1)
             remaining = load_favorites(favorites_path, "code-a")
-            self.assertEqual([item["uniqueSongId"] for item in remaining], ["live"])
+            self.assertEqual([item["jobId"] for item in remaining], ["live"])
 
     def test_favorites_on_failed_jobs_are_kept(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -682,7 +682,7 @@ class FavoritesPruneTests(unittest.TestCase):
             for code in ("code-a", "code-b"):
                 remaining = load_favorites(favorites_path, code)
                 self.assertEqual(
-                    [item["uniqueSongId"] for item in remaining], ["gone", "live"]
+                    [item["jobId"] for item in remaining], ["gone", "live"]
                 )
 
 if __name__ == "__main__":

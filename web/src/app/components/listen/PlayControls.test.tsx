@@ -32,8 +32,8 @@ vi.mock("../../runtime", () => ({
 }));
 
 const tracks = [
-  { id: "a", sourceType: "youtube" as const, title: "A", artist: "", duration: null },
-  { id: "b", sourceType: "youtube" as const, title: "B", artist: "", duration: null },
+  { id: "a", title: "A", artist: "", duration: null },
+  { id: "b", title: "B", artist: "", duration: null },
 ];
 
 describe("PlayControls", () => {

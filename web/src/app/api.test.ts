@@ -58,11 +58,10 @@ function setLocalStorage() {
 
 function createFavorite(index: number) {
   return {
-    uniqueSongId: `youtube:${index}`,
+    jobId: `youtube:${index}`,
     title: `Track ${index}`,
     artist: "Artist",
     duration: 123,
-    sourceType: "youtube" as const,
   };
 }
 
@@ -178,11 +177,10 @@ describe("api", () => {
     (fetch as any).mockResolvedValue(createResponse(200, { code: "sync123" }));
     const created = await createFavoritesSync([
       {
-        uniqueSongId: "mvJjmWTg7Qo",
+        jobId: "mvJjmWTg7Qo",
         title: "Track",
         artist: "Artist",
         duration: 123,
-        sourceType: "youtube",
         tuningParams: "jb=1&ah=1",
       },
     ]);
@@ -194,11 +192,10 @@ describe("api", () => {
         body: JSON.stringify({
           favorites: [
             {
-              uniqueSongId: "mvJjmWTg7Qo",
+              jobId: "mvJjmWTg7Qo",
               title: "Track",
               artist: "Artist",
               duration: 123,
-              sourceType: "youtube",
               tuningParams: "jb=1&ah=1",
             },
           ],

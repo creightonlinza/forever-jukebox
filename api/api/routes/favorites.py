@@ -36,7 +36,7 @@ def _ensure_sync_enabled() -> None:
 )
 def create_favorites_sync(payload: FavoritesSyncRequest) -> JSONResponse:
     _ensure_sync_enabled()
-    favorites = [item.model_dump() for item in payload.favorites]
+    favorites = [item.model_dump(exclude={"uniqueSongId"}) for item in payload.favorites]
     max_count = max_favorites()
     if len(favorites) > max_count:
         raise HTTPException(
@@ -84,7 +84,7 @@ def update_favorites_sync(code: str, payload: FavoritesSyncRequest) -> JSONRespo
     normalized = code.strip().lower()
     if not normalized:
         raise HTTPException(status_code=400, detail="Sync code is required.")
-    favorites = [item.model_dump() for item in payload.favorites]
+    favorites = [item.model_dump(exclude={"uniqueSongId"}) for item in payload.favorites]
     max_count = max_favorites()
     if len(favorites) > max_count:
         raise HTTPException(

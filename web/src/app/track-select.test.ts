@@ -35,7 +35,6 @@ describe("selectTrack", () => {
 
     selectTrack("fresh-track", {
       id: "fresh-track",
-      sourceType: "youtube",
       title: "Fresh",
       artist: "Artist",
       duration: null,
@@ -66,7 +65,6 @@ describe("selectTrack", () => {
 
     selectTrack(id, {
       id,
-      sourceType: "youtube",
       title: "Tuned",
       artist: "Artist",
       duration: null,

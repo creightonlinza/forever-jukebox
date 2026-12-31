@@ -5,11 +5,10 @@ import type { FavoriteTrack } from "./favorites";
 
 function favorite(overrides: Partial<FavoriteTrack> = {}): FavoriteTrack {
   return {
-    uniqueSongId: "a3f3c0dc73c6476c9db95c227f9206f2",
+    jobId: "a3f3c0dc73c6476c9db95c227f9206f2",
     title: "Song",
     artist: "Artist",
     duration: 123,
-    sourceType: "youtube",
     ...overrides,
   };
 }

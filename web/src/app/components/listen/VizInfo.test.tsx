@@ -228,14 +228,12 @@ describe("StatusPanel", () => {
           tracks: [
             {
               id: "a",
-              sourceType: "youtube",
               title: "A",
               artist: "",
               duration: null,
             },
             {
               id: "b",
-              sourceType: "youtube",
               title: "B",
               artist: "",
               duration: null,
@@ -253,7 +251,6 @@ describe("StatusPanel", () => {
   it("shows the playlist button after a failed load in a playlist", () => {
     const entry = (id: string) => ({
       id,
-      sourceType: "youtube" as const,
       title: id,
       artist: "",
       duration: null,
@@ -297,7 +294,6 @@ describe("StatusPanel", () => {
           tracks: [
             {
               id: "a",
-              sourceType: "youtube",
               title: "Solo Track",
               artist: "",
               duration: null,
@@ -318,8 +314,8 @@ describe("StatusPanel", () => {
       useAppStore.setState({
         playlist: {
           tracks: [
-            { id: "a", sourceType: "youtube", title: "A", artist: "", duration: null },
-            { id: "b", sourceType: "youtube", title: "B", artist: "", duration: null },
+            { id: "a", title: "A", artist: "", duration: null },
+            { id: "b", title: "B", artist: "", duration: null },
           ],
           currentIndex: -1,
           resumeIndex: 1,

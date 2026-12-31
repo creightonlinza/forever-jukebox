@@ -11,7 +11,6 @@ import {
   emptyPlaylist,
   isPlaylistActive,
   movePlaylistTrack,
-  playlistTrackKey,
   removePlaylistTrack,
   replaceActivePlaylistTrack,
   replacedPlaylistTrackTitle,
@@ -63,30 +62,15 @@ export function resetPlaylistActionsForTest(): void {
     if (!id) {
       return null;
     }
-    const sourceType = getCurrentPlaylistSourceType();
     const tuningParams = getCurrentTuningParams();
     return {
       id,
-      sourceType,
       title: useAppStore.getState().trackTitle || i18n.t("common.untitled"),
       artist: useAppStore.getState().trackArtist || "",
       duration: useAppStore.getState().trackDurationSec,
       tuningParams,
       playMode: useAppStore.getState().playMode,
     };
-  }
-
-  function getCurrentPlaylistSourceType(): PlaylistTrack["sourceType"] {
-    const provider = useAppStore.getState().lastSourceProvider;
-    if (
-      provider === "youtube" ||
-      provider === "soundcloud" ||
-      provider === "bandcamp" ||
-      provider === "upload"
-    ) {
-      return provider;
-    }
-    return "youtube";
   }
 
 export function handleNormalTrackSelected(track: PlaylistTrack) {
@@ -237,7 +221,7 @@ export async function loadPlaylistIndex(
     const current = isPlaylistActive(playlist)
       ? playlist.tracks[playlist.currentIndex]
       : null;
-    if (!current || playlistTrackKey(current) !== playlistTrackKey(failedTrack)) {
+    if (!current || current.id !== failedTrack.id) {
       return;
     }
     const previousTrack = isPlaylistActive(previousPlaylist)
@@ -245,8 +229,7 @@ export async function loadPlaylistIndex(
       : null;
     const currentIndex = previousTrack
       ? playlist.tracks.findIndex(
-          (candidate) =>
-            playlistTrackKey(candidate) === playlistTrackKey(previousTrack),
+          (candidate) => candidate.id === previousTrack.id,
         )
       : -1;
     updatePlaylist({ ...playlist, currentIndex });

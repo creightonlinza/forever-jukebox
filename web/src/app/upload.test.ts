@@ -146,7 +146,6 @@ describe("uploadFromUrl", () => {
     expect(onNormalTrackSelected).toHaveBeenCalledWith(
       expect.objectContaining({
         id: jobId,
-        sourceType: "youtube",
         tuningParams: null,
       }),
     );
@@ -157,7 +156,7 @@ describe("uploadFromUrl", () => {
     const jobId = "a3f3c0dc73c6476c9db95c227f9206f2";
     useAppStore.setState({
       favorites: [
-        { uniqueSongId: jobId, title: "Song", artist: "Artist", duration: null, sourceType: "youtube", tuningParams: "jb=1" },
+        { jobId, title: "Song", artist: "Artist", duration: null, tuningParams: "jb=1" },
       ],
     });
     vi.mocked(resetForNewTrack).mockImplementationOnce(() =>
@@ -201,7 +200,6 @@ describe("uploadFromUrl", () => {
     expect(onNormalTrackSelected).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "upload-job",
-        sourceType: "upload",
         tuningParams: null,
       }),
     );

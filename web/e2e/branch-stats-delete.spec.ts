@@ -182,7 +182,7 @@ test.describe("track deletion", () => {
 
     // confirm path → server rejects → failure toast, modal closes
     await deleteButton.click();
-    await page.locator("#delete-confirm-delete").click();
+    await page.locator("#delete-confirm-accept").click();
     await expect(page.locator("#toast")).toContainText(
       "Unable to delete track",
     );
@@ -216,7 +216,7 @@ test.describe("track deletion", () => {
     ).toBe(1);
 
     await page.locator("#delete-job").click();
-    await page.locator("#delete-confirm-delete").click();
+    await page.locator("#delete-confirm-accept").click();
 
     await expect(page.locator("#toast")).toContainText("Deleted track");
     // navigated back to the Top tab (away from the deleted track)

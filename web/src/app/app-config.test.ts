@@ -27,25 +27,22 @@ describe("applyAppConfig", () => {
     useAppStore.setState({
       favorites: [
       {
-        uniqueSongId: "1",
+        jobId: "1",
         title: "A",
         artist: "Artist",
         duration: null,
-        sourceType: "youtube",
       },
       {
-        uniqueSongId: "2",
+        jobId: "2",
         title: "B",
         artist: "Artist",
         duration: null,
-        sourceType: "youtube",
       },
       {
-        uniqueSongId: "3",
+        jobId: "3",
         title: "C",
         artist: "Artist",
         duration: null,
-        sourceType: "youtube",
       },
     ]
     });

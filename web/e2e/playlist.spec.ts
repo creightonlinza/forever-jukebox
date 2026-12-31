@@ -413,7 +413,7 @@ test.describe("playlists", () => {
 
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("fj-playlist") ?? "{}"));
     expect(stored.tracks.map((track: { id: string }) => track.id)).toEqual([firstId, second.id, "e2eQueued01"]);
-    expect(stored.tracks[2]).toMatchObject({ title: "E2E Queued", artist: "E2E Artist", sourceType: "youtube", queued: true });
+    expect(stored.tracks[2]).toMatchObject({ title: "E2E Queued", artist: "E2E Artist", queued: true });
 
     // Playing the queued entry creates its job with the Spotify title and artist.
     await page.locator('[data-tab-button="play"]').click();

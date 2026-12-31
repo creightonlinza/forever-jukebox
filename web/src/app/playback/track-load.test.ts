@@ -217,13 +217,12 @@ describe("playlist entries queued from search", () => {
   const jobId = "5efa4421f5924eee8aac43d997e9aa5a";
   const queued = {
     id: "yt-new",
-    sourceType: "youtube" as const,
     title: "Spotify Song",
     artist: "Spotify Artist",
     duration: 200,
     queued: true as const,
   };
-  const other = { id: "job-other", sourceType: "youtube" as const, title: "Other", artist: "", duration: null };
+  const other = { id: "job-other", title: "Other", artist: "", duration: null };
 
   beforeEach(() => {
     useAppStore.setState(initialStoreState, true);
@@ -285,7 +284,7 @@ describe("playlist entries queued from search", () => {
     vi.mocked(fetchJobBySource).mockResolvedValue({ id: jobId, status: "downloading" } as never);
     useAppStore.setState({
       favorites: [
-        { uniqueSongId: jobId, title: "", artist: "", duration: null, sourceType: "youtube", tuningParams: "jb=1" },
+        { jobId, title: "", artist: "", duration: null, tuningParams: "jb=1" },
       ],
     });
 
@@ -369,8 +368,8 @@ describe("playlist entries queued from search", () => {
 
 describe("replacing the active playlist entry", () => {
   const jobId = "5efa4421f5924eee8aac43d997e9aa5a";
-  const a = { id: "job-a", sourceType: "youtube" as const, title: "Song A", artist: "", duration: null };
-  const b = { id: "job-b", sourceType: "youtube" as const, title: "Song B", artist: "", duration: null };
+  const a = { id: "job-a", title: "Song A", artist: "", duration: null };
+  const b = { id: "job-b", title: "Song B", artist: "", duration: null };
 
   beforeEach(() => {
     useAppStore.setState(initialStoreState, true);
@@ -402,7 +401,6 @@ describe("job deep links into a saved playlist", () => {
   const jobB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
   const entry = (id: string) => ({
     id,
-    sourceType: "youtube" as const,
     title: id,
     artist: "",
     duration: null,
