@@ -26,9 +26,14 @@ api_pid=$!
     (exec 3<>"/dev/tcp/127.0.0.1/${PORT:-8000}") 2>/dev/null && break
     sleep 0.5
   done
-  cd /app/bgutil-pot/server/node_modules \
-    && exec env DENO_DIR=/app/bgutil-pot/deno-dir \
-         deno run --allow-env --allow-net --allow-ffi=. --allow-read=. ../src/main.ts
+  cd /app/bgutil-pot/server/node_modules
+  # Nothing else watches the provider, so restart it here if it exits.
+  while true; do
+    DENO_DIR=/app/bgutil-pot/deno-dir \
+      deno run --allow-env --allow-net --allow-ffi=. --allow-read=. ../src/main.ts || true
+    echo "PO token provider exited; restarting in 5s" >&2
+    sleep 5
+  done
 ) &
 pot_pid=$!
 
